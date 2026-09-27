@@ -1,0 +1,1005 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		D76AFAF230675E8000154295 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76AFAF130675E8000154295 /* AppDelegate.swift */; };
+		D76AFAF430675E8000154295 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76AFAF330675E8000154295 /* SceneDelegate.swift */; };
+		D76AFAF730675E8000154295 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAF530675E8000154295 /* LaunchScreen.storyboard */; };
+		D76AFAFA30675E8000154295 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAF830675E8000154295 /* Main.storyboard */; };
+		D76AFB0330675E8000154295 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76AFB0230675E8000154295 /* AppDelegate.swift */; };
+		D76AFB0630675E8000154295 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB0430675E8000154295 /* Main.storyboard */; };
+		D76AFB0D30675E8000154295 /* NMT Arena Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D76AFB0C30675E8000154295 /* NMT Arena Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D76AFB1730675E8000154295 /* NMT Arena Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D76AFB1630675E8000154295 /* NMT Arena Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D76AFB1C30675E8000154295 /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE130675E7F00154295 /* Main.html */; };
+		D76AFB1D30675E8000154295 /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE130675E7F00154295 /* Main.html */; };
+		D76AFB1E30675E8000154295 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE330675E7F00154295 /* Icon.png */; };
+		D76AFB1F30675E8000154295 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE330675E7F00154295 /* Icon.png */; };
+		D76AFB2030675E8000154295 /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE430675E7F00154295 /* Style.css */; };
+		D76AFB2130675E8000154295 /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE430675E7F00154295 /* Style.css */; };
+		D76AFB2230675E8000154295 /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE530675E7F00154295 /* Script.js */; };
+		D76AFB2330675E8000154295 /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE530675E7F00154295 /* Script.js */; };
+		D76AFB2430675E8000154295 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76AFAE630675E7F00154295 /* ViewController.swift */; };
+		D76AFB2530675E8000154295 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76AFAE630675E7F00154295 /* ViewController.swift */; };
+		D76AFB2630675E8000154295 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE730675E8000154295 /* Assets.xcassets */; };
+		D76AFB2730675E8000154295 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D76AFAE730675E8000154295 /* Assets.xcassets */; };
+		D76AFB2830675E8000154295 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76AFAE930675E8000154295 /* SafariWebExtensionHandler.swift */; };
+		D76AFB2930675E8000154295 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76AFAE930675E8000154295 /* SafariWebExtensionHandler.swift */; };
+		D76AFB4330675E8100154295 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3B30675E8100154295 /* background.js */; };
+		D76AFB4430675E8100154295 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3C30675E8100154295 /* popup.html */; };
+		D76AFB4530675E8100154295 /* chunks in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3D30675E8100154295 /* chunks */; };
+		D76AFB4630675E8100154295 /* content-scripts in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3E30675E8100154295 /* content-scripts */; };
+		D76AFB4730675E8100154295 /* icons in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3F30675E8100154295 /* icons */; };
+		D76AFB4830675E8100154295 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB4030675E8100154295 /* manifest.json */; };
+		D76AFB4930675E8100154295 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB4130675E8100154295 /* assets */; };
+		D76AFB4A30675E8100154295 /* onboarding.html in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB4230675E8100154295 /* onboarding.html */; };
+		D76AFB4B30675E8100154295 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3B30675E8100154295 /* background.js */; };
+		D76AFB4C30675E8100154295 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3C30675E8100154295 /* popup.html */; };
+		D76AFB4D30675E8100154295 /* chunks in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3D30675E8100154295 /* chunks */; };
+		D76AFB4E30675E8100154295 /* content-scripts in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3E30675E8100154295 /* content-scripts */; };
+		D76AFB4F30675E8100154295 /* icons in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB3F30675E8100154295 /* icons */; };
+		D76AFB5030675E8100154295 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB4030675E8100154295 /* manifest.json */; };
+		D76AFB5130675E8100154295 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB4130675E8100154295 /* assets */; };
+		D76AFB5230675E8100154295 /* onboarding.html in Resources */ = {isa = PBXBuildFile; fileRef = D76AFB4230675E8100154295 /* onboarding.html */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D76AFB0E30675E8000154295 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D76AFADB30675E7E00154295 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D76AFB0B30675E8000154295;
+			remoteInfo = "NMT Arena Extension (iOS)";
+		};
+		D76AFB1830675E8000154295 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D76AFADB30675E7E00154295 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D76AFB1530675E8000154295;
+			remoteInfo = "NMT Arena Extension (macOS)";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		D76AFB2F30675E8000154295 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D76AFB0D30675E8000154295 /* NMT Arena Extension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFB3630675E8000154295 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D76AFB1730675E8000154295 /* NMT Arena Extension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		D76AFAE230675E7F00154295 /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
+		D76AFAE330675E7F00154295 /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
+		D76AFAE430675E7F00154295 /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
+		D76AFAE530675E7F00154295 /* Script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Script.js; sourceTree = "<group>"; };
+		D76AFAE630675E7F00154295 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		D76AFAE730675E8000154295 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D76AFAE930675E8000154295 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		D76AFAEE30675E8000154295 /* NMT Arena.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "NMT Arena.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D76AFAF130675E8000154295 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		D76AFAF330675E8000154295 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		D76AFAF630675E8000154295 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		D76AFAF930675E8000154295 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		D76AFAFB30675E8000154295 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D76AFB0030675E8000154295 /* NMT Arena.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "NMT Arena.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D76AFB0230675E8000154295 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		D76AFB0530675E8000154295 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		D76AFB0730675E8000154295 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D76AFB0C30675E8000154295 /* NMT Arena Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "NMT Arena Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D76AFB1130675E8000154295 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D76AFB1630675E8000154295 /* NMT Arena Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "NMT Arena Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D76AFB1B30675E8000154295 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D76AFB3B30675E8100154295 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = "../../../.output/safari-mv3/background.js"; sourceTree = "<group>"; };
+		D76AFB3C30675E8100154295 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = "../../../.output/safari-mv3/popup.html"; sourceTree = "<group>"; };
+		D76AFB3D30675E8100154295 /* chunks */ = {isa = PBXFileReference; lastKnownFileType = folder; name = chunks; path = "../../../.output/safari-mv3/chunks"; sourceTree = "<group>"; };
+		D76AFB3E30675E8100154295 /* content-scripts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "content-scripts"; path = "../../../.output/safari-mv3/content-scripts"; sourceTree = "<group>"; };
+		D76AFB3F30675E8100154295 /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = "../../../.output/safari-mv3/icons"; sourceTree = "<group>"; };
+		D76AFB4030675E8100154295 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = "../../../.output/safari-mv3/manifest.json"; sourceTree = "<group>"; };
+		D76AFB4130675E8100154295 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = assets; path = "../../../.output/safari-mv3/assets"; sourceTree = "<group>"; };
+		D76AFB4230675E8100154295 /* onboarding.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = onboarding.html; path = "../../../.output/safari-mv3/onboarding.html"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D76AFAEB30675E8000154295 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFAFD30675E8000154295 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFB0930675E8000154295 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFB1330675E8000154295 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D76AFADA30675E7E00154295 = {
+			isa = PBXGroup;
+			children = (
+				D76AFADF30675E7F00154295 /* Shared (App) */,
+				D76AFAE830675E8000154295 /* Shared (Extension) */,
+				D76AFAF030675E8000154295 /* iOS (App) */,
+				D76AFB0130675E8000154295 /* macOS (App) */,
+				D76AFB1030675E8000154295 /* iOS (Extension) */,
+				D76AFB1A30675E8000154295 /* macOS (Extension) */,
+				D76AFAEF30675E8000154295 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D76AFADF30675E7F00154295 /* Shared (App) */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFAE630675E7F00154295 /* ViewController.swift */,
+				D76AFAE730675E8000154295 /* Assets.xcassets */,
+				D76AFAE030675E7F00154295 /* Resources */,
+			);
+			path = "Shared (App)";
+			sourceTree = "<group>";
+		};
+		D76AFAE030675E7F00154295 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFAE130675E7F00154295 /* Main.html */,
+				D76AFAE330675E7F00154295 /* Icon.png */,
+				D76AFAE430675E7F00154295 /* Style.css */,
+				D76AFAE530675E7F00154295 /* Script.js */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		D76AFAE830675E8000154295 /* Shared (Extension) */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFB3A30675E8100154295 /* Resources */,
+				D76AFAE930675E8000154295 /* SafariWebExtensionHandler.swift */,
+			);
+			path = "Shared (Extension)";
+			sourceTree = "<group>";
+		};
+		D76AFAEF30675E8000154295 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFAEE30675E8000154295 /* NMT Arena.app */,
+				D76AFB0030675E8000154295 /* NMT Arena.app */,
+				D76AFB0C30675E8000154295 /* NMT Arena Extension.appex */,
+				D76AFB1630675E8000154295 /* NMT Arena Extension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D76AFAF030675E8000154295 /* iOS (App) */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFAF130675E8000154295 /* AppDelegate.swift */,
+				D76AFAF330675E8000154295 /* SceneDelegate.swift */,
+				D76AFAF530675E8000154295 /* LaunchScreen.storyboard */,
+				D76AFAF830675E8000154295 /* Main.storyboard */,
+				D76AFAFB30675E8000154295 /* Info.plist */,
+			);
+			path = "iOS (App)";
+			sourceTree = "<group>";
+		};
+		D76AFB0130675E8000154295 /* macOS (App) */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFB0230675E8000154295 /* AppDelegate.swift */,
+				D76AFB0430675E8000154295 /* Main.storyboard */,
+				D76AFB0730675E8000154295 /* Info.plist */,
+			);
+			path = "macOS (App)";
+			sourceTree = "<group>";
+		};
+		D76AFB1030675E8000154295 /* iOS (Extension) */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFB1130675E8000154295 /* Info.plist */,
+			);
+			path = "iOS (Extension)";
+			sourceTree = "<group>";
+		};
+		D76AFB1A30675E8000154295 /* macOS (Extension) */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFB1B30675E8000154295 /* Info.plist */,
+			);
+			path = "macOS (Extension)";
+			sourceTree = "<group>";
+		};
+		D76AFB3A30675E8100154295 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				D76AFB3B30675E8100154295 /* background.js */,
+				D76AFB3C30675E8100154295 /* popup.html */,
+				D76AFB3D30675E8100154295 /* chunks */,
+				D76AFB3E30675E8100154295 /* content-scripts */,
+				D76AFB3F30675E8100154295 /* icons */,
+				D76AFB4030675E8100154295 /* manifest.json */,
+				D76AFB4130675E8100154295 /* assets */,
+				D76AFB4230675E8100154295 /* onboarding.html */,
+			);
+			name = Resources;
+			path = "Shared (Extension)";
+			sourceTree = SOURCE_ROOT;
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D76AFAED30675E8000154295 /* NMT Arena (iOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D76AFB3030675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena (iOS)" */;
+			buildPhases = (
+				D76AFAEA30675E8000154295 /* Sources */,
+				D76AFAEB30675E8000154295 /* Frameworks */,
+				D76AFAEC30675E8000154295 /* Resources */,
+				D76AFB2F30675E8000154295 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D76AFB0F30675E8000154295 /* PBXTargetDependency */,
+			);
+			name = "NMT Arena (iOS)";
+			packageProductDependencies = (
+			);
+			productName = "NMT Arena (iOS)";
+			productReference = D76AFAEE30675E8000154295 /* NMT Arena.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D76AFAFF30675E8000154295 /* NMT Arena (macOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D76AFB3730675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena (macOS)" */;
+			buildPhases = (
+				D76AFAFC30675E8000154295 /* Sources */,
+				D76AFAFD30675E8000154295 /* Frameworks */,
+				D76AFAFE30675E8000154295 /* Resources */,
+				D76AFB3630675E8000154295 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D76AFB1930675E8000154295 /* PBXTargetDependency */,
+			);
+			name = "NMT Arena (macOS)";
+			packageProductDependencies = (
+			);
+			productName = "NMT Arena (macOS)";
+			productReference = D76AFB0030675E8000154295 /* NMT Arena.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D76AFB0B30675E8000154295 /* NMT Arena Extension (iOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D76AFB2C30675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena Extension (iOS)" */;
+			buildPhases = (
+				D76AFB0830675E8000154295 /* Sources */,
+				D76AFB0930675E8000154295 /* Frameworks */,
+				D76AFB0A30675E8000154295 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "NMT Arena Extension (iOS)";
+			packageProductDependencies = (
+			);
+			productName = "NMT Arena Extension (iOS)";
+			productReference = D76AFB0C30675E8000154295 /* NMT Arena Extension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		D76AFB1530675E8000154295 /* NMT Arena Extension (macOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D76AFB3330675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena Extension (macOS)" */;
+			buildPhases = (
+				D76AFB1230675E8000154295 /* Sources */,
+				D76AFB1330675E8000154295 /* Frameworks */,
+				D76AFB1430675E8000154295 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "NMT Arena Extension (macOS)";
+			packageProductDependencies = (
+			);
+			productName = "NMT Arena Extension (macOS)";
+			productReference = D76AFB1630675E8000154295 /* NMT Arena Extension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D76AFADB30675E7E00154295 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					D76AFAED30675E8000154295 = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					D76AFAFF30675E8000154295 = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					D76AFB0B30675E8000154295 = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					D76AFB1530675E8000154295 = {
+						CreatedOnToolsVersion = 26.6;
+					};
+				};
+			};
+			buildConfigurationList = D76AFADE30675E7E00154295 /* Build configuration list for PBXProject "NMT Arena" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = D76AFADA30675E7E00154295;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = D76AFAEF30675E8000154295 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D76AFAED30675E8000154295 /* NMT Arena (iOS) */,
+				D76AFAFF30675E8000154295 /* NMT Arena (macOS) */,
+				D76AFB0B30675E8000154295 /* NMT Arena Extension (iOS) */,
+				D76AFB1530675E8000154295 /* NMT Arena Extension (macOS) */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D76AFAEC30675E8000154295 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB1E30675E8000154295 /* Icon.png in Resources */,
+				D76AFAF730675E8000154295 /* LaunchScreen.storyboard in Resources */,
+				D76AFB1C30675E8000154295 /* Main.html in Resources */,
+				D76AFB2230675E8000154295 /* Script.js in Resources */,
+				D76AFB2630675E8000154295 /* Assets.xcassets in Resources */,
+				D76AFAFA30675E8000154295 /* Main.storyboard in Resources */,
+				D76AFB2030675E8000154295 /* Style.css in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFAFE30675E8000154295 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB1F30675E8000154295 /* Icon.png in Resources */,
+				D76AFB2130675E8000154295 /* Style.css in Resources */,
+				D76AFB0630675E8000154295 /* Main.storyboard in Resources */,
+				D76AFB2330675E8000154295 /* Script.js in Resources */,
+				D76AFB2730675E8000154295 /* Assets.xcassets in Resources */,
+				D76AFB1D30675E8000154295 /* Main.html in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFB0A30675E8000154295 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB4D30675E8100154295 /* chunks in Resources */,
+				D76AFB4B30675E8100154295 /* background.js in Resources */,
+				D76AFB5130675E8100154295 /* assets in Resources */,
+				D76AFB4C30675E8100154295 /* popup.html in Resources */,
+				D76AFB4F30675E8100154295 /* icons in Resources */,
+				D76AFB5230675E8100154295 /* onboarding.html in Resources */,
+				D76AFB5030675E8100154295 /* manifest.json in Resources */,
+				D76AFB4E30675E8100154295 /* content-scripts in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFB1430675E8000154295 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB4530675E8100154295 /* chunks in Resources */,
+				D76AFB4330675E8100154295 /* background.js in Resources */,
+				D76AFB4930675E8100154295 /* assets in Resources */,
+				D76AFB4430675E8100154295 /* popup.html in Resources */,
+				D76AFB4730675E8100154295 /* icons in Resources */,
+				D76AFB4A30675E8100154295 /* onboarding.html in Resources */,
+				D76AFB4830675E8100154295 /* manifest.json in Resources */,
+				D76AFB4630675E8100154295 /* content-scripts in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D76AFAEA30675E8000154295 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB2430675E8000154295 /* ViewController.swift in Sources */,
+				D76AFAF230675E8000154295 /* AppDelegate.swift in Sources */,
+				D76AFAF430675E8000154295 /* SceneDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFAFC30675E8000154295 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB2530675E8000154295 /* ViewController.swift in Sources */,
+				D76AFB0330675E8000154295 /* AppDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFB0830675E8000154295 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB2830675E8000154295 /* SafariWebExtensionHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D76AFB1230675E8000154295 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D76AFB2930675E8000154295 /* SafariWebExtensionHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D76AFB0F30675E8000154295 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D76AFB0B30675E8000154295 /* NMT Arena Extension (iOS) */;
+			targetProxy = D76AFB0E30675E8000154295 /* PBXContainerItemProxy */;
+		};
+		D76AFB1930675E8000154295 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D76AFB1530675E8000154295 /* NMT Arena Extension (macOS) */;
+			targetProxy = D76AFB1830675E8000154295 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		D76AFAE130675E7F00154295 /* Main.html */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D76AFAE230675E7F00154295 /* Base */,
+			);
+			name = Main.html;
+			sourceTree = "<group>";
+		};
+		D76AFAF530675E8000154295 /* LaunchScreen.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D76AFAF630675E8000154295 /* Base */,
+			);
+			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		D76AFAF830675E8000154295 /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D76AFAF930675E8000154295 /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+		D76AFB0430675E8000154295 /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D76AFB0530675E8000154295 /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		D76AFB2A30675E8000154295 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		D76AFB2B30675E8000154295 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		D76AFB2D30675E8000154295 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension.Extension;
+				PRODUCT_NAME = "NMT Arena Extension";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D76AFB2E30675E8000154295 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension.Extension;
+				PRODUCT_NAME = "NMT Arena Extension";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		D76AFB3130675E8000154295 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension;
+				PRODUCT_NAME = "NMT Arena";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D76AFB3230675E8000154295 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension;
+				PRODUCT_NAME = "NMT Arena";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		D76AFB3430675E8000154295 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension.Extension;
+				PRODUCT_NAME = "NMT Arena Extension";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D76AFB3530675E8000154295 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension.Extension;
+				PRODUCT_NAME = "NMT Arena Extension";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		D76AFB3830675E8000154295 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension;
+				PRODUCT_NAME = "NMT Arena";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D76AFB3930675E8000154295 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "NMT Arena";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = fun.nmtarena.extension;
+				PRODUCT_NAME = "NMT Arena";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D76AFADE30675E7E00154295 /* Build configuration list for PBXProject "NMT Arena" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D76AFB2A30675E8000154295 /* Debug */,
+				D76AFB2B30675E8000154295 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D76AFB2C30675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena Extension (iOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D76AFB2D30675E8000154295 /* Debug */,
+				D76AFB2E30675E8000154295 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D76AFB3030675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena (iOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D76AFB3130675E8000154295 /* Debug */,
+				D76AFB3230675E8000154295 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D76AFB3330675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena Extension (macOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D76AFB3430675E8000154295 /* Debug */,
+				D76AFB3530675E8000154295 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D76AFB3730675E8000154295 /* Build configuration list for PBXNativeTarget "NMT Arena (macOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D76AFB3830675E8000154295 /* Debug */,
+				D76AFB3930675E8000154295 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D76AFADB30675E7E00154295 /* Project object */;
+}

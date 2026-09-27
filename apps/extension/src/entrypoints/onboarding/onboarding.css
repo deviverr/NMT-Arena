@@ -1,0 +1,6 @@
+.page { max-width: 720px; margin: 0 auto; padding: 32px 16px 48px; display: grid; gap: 16px; }
+.head { display: flex; align-items: center; gap: 12px; }
+.head img { width: 64px; height: 64px; object-fit: contain; }
+.beta { display: inline-flex; border-radius: 999px; background: #f59e0b; color: #1f1400; padding: 1px 8px; font-size: 12px; font-weight: 900; vertical-align: middle; }
+.step { display: grid; gap: 8px; }
+.done { color: var(--brand); font-weight: 700; }

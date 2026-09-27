@@ -22,6 +22,21 @@ export function calculateXP(score: number, total: number, timeSpentSeconds: numb
   };
 }
 
+// Smooth numeric level derived from total XP (separate from the named ranks).
+// Level N starts at 100 * (N-1)^2 XP, so leveling slows as XP grows.
+export function getLevel(totalXp: number) {
+  return Math.floor(Math.sqrt(Math.max(0, totalXp) / 100)) + 1;
+}
+
+export function levelProgress(totalXp: number) {
+  const level = getLevel(totalXp);
+  const currentFloor = 100 * (level - 1) ** 2;
+  const nextFloor = 100 * level ** 2;
+  const span = nextFloor - currentFloor;
+  const earned = totalXp - currentFloor;
+  return { level, percent: Math.min(100, Math.round((earned / span) * 100)), toNext: nextFloor - totalXp };
+}
+
 export function getRankForXP(totalXp: number) {
   return [...ranks].reverse().find((rank) => totalXp >= rank.threshold) ?? ranks[0];
 }

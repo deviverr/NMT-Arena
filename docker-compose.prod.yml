@@ -1,0 +1,408 @@
+# Production stack for nekuserver (self-hosted Supabase + Next.js web).
+# Standalone file (NOT an override of docker-compose.yml):
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# Host nginx (TLS, Cloudflare) proxies:
+#   https://nmt-arena.fun      -> 127.0.0.1:3110 (web)
+#   https://api.nmt-arena.fun  -> 127.0.0.1:8110 (gateway: /auth/v1, /rest/v1)
+# Studio is never public:  docker compose ... --profile tools up -d meta studio
+# then deploy/studio-tunnel.sh  -> http://localhost:54323
+#
+# Every variable is documented in .env.production.example.
+# See deploy/README.md for the full runbook.
+
+name: nmt-arena
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging: *logging
+
+# Public (browser) config. NEXT_PUBLIC_* are inlined into the client bundle at
+# build time, so the same map is passed as build args AND runtime env.
+# Changing any of these requires a rebuild (deploy/deploy.sh does that).
+x-public-env: &public-env
+  NEXT_PUBLIC_SUPABASE_URL: ${API_EXTERNAL_URL:-https://api.nmt-arena.fun}
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY:?set ANON_KEY}
+  NEXT_PUBLIC_API_URL: ${SITE_URL:-https://nmt-arena.fun}
+  NEXT_PUBLIC_SITE_URL: ${SITE_URL:-https://nmt-arena.fun}
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+  NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
+  NEXT_PUBLIC_GOOGLE_ADS_ID: ${NEXT_PUBLIC_GOOGLE_ADS_ID:-}
+  NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
+  NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-https://eu.i.posthog.com}
+  NEXT_PUBLIC_ADS_ENABLED: ${NEXT_PUBLIC_ADS_ENABLED:-false}
+  NEXT_PUBLIC_ADSENSE_CLIENT: ${NEXT_PUBLIC_ADSENSE_CLIENT:-}
+  NEXT_PUBLIC_ADSENSE_TEST: ${NEXT_PUBLIC_ADSENSE_TEST:-false}
+  NEXT_PUBLIC_SUPPORT_URL: ${NEXT_PUBLIC_SUPPORT_URL:-}
+  NEXT_PUBLIC_CHROME_STORE_URL: ${NEXT_PUBLIC_CHROME_STORE_URL:-}
+  NEXT_PUBLIC_FIREFOX_STORE_URL: ${NEXT_PUBLIC_FIREFOX_STORE_URL:-}
+  NEXT_PUBLIC_EDGE_STORE_URL: ${NEXT_PUBLIC_EDGE_STORE_URL:-}
+  NEXT_PUBLIC_SAFARI_STORE_URL: ${NEXT_PUBLIC_SAFARI_STORE_URL:-}
+  NEXT_PUBLIC_KOFI_URL: ${NEXT_PUBLIC_KOFI_URL:-}
+  NEXT_PUBLIC_MONOBANK_JAR_URL: ${NEXT_PUBLIC_MONOBANK_JAR_URL:-}
+  NEXT_PUBLIC_CRYPTO_USDT_TRC20: ${NEXT_PUBLIC_CRYPTO_USDT_TRC20:-}
+  NEXT_PUBLIC_CRYPTO_BTC: ${NEXT_PUBLIC_CRYPTO_BTC:-}
+  NEXT_PUBLIC_CRYPTO_ETH: ${NEXT_PUBLIC_CRYPTO_ETH:-}
+  NEXT_PUBLIC_CRYPTO_TON: ${NEXT_PUBLIC_CRYPTO_TON:-}
+
+services:
+  db:
+    <<: *defaults
+    image: postgres:15.19
+    shm_size: 256m
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      TZ: UTC
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - wal_compression=on
+      - -c
+      - log_min_duration_statement=1000
+      - -c
+      - idle_in_transaction_session_timeout=60000
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2g
+    # Not published. Reach it via `docker compose exec db psql -U postgres`.
+
+  auth:
+    <<: *defaults
+    image: supabase/gotrue:v2.197.0
+    depends_on:
+      db:
+        condition: service_healthy
+    # Optional features are switched on only when their config is present:
+    #  - Google/Discord OAuth: when *_CLIENT_ID is non-empty.
+    #  - SMTP: explicit SMTP_HOST/SMTP_PASS win; with SMTP_PASS empty, Resend SMTP
+    #    (smtp.resend.com:465, user "resend", pass RESEND_API_KEY) when RESEND_API_KEY is set.
+    #  - Captcha (Turnstile): when CAPTCHA_ENABLED=true AND the secret AND the site key
+    #    (baked into the web bundle) are set; otherwise login would break.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        [ -n "$$GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID" ] && export GOTRUE_EXTERNAL_GOOGLE_ENABLED=true
+        [ -n "$$GOTRUE_EXTERNAL_DISCORD_CLIENT_ID" ] && export GOTRUE_EXTERNAL_DISCORD_ENABLED=true
+        if [ -z "$$GOTRUE_SMTP_PASS" ] && [ -n "$$NMT_RESEND_API_KEY" ]; then
+          export GOTRUE_SMTP_HOST=smtp.resend.com GOTRUE_SMTP_PORT=465 GOTRUE_SMTP_USER=resend GOTRUE_SMTP_PASS="$$NMT_RESEND_API_KEY"
+        fi
+        # Email confirmation follows SMTP automatically: with a working mailer new users must
+        # confirm their address; without one they are auto-confirmed (no dead-end signups).
+        if [ -z "$$GOTRUE_SMTP_HOST" ] || [ -z "$$GOTRUE_SMTP_PASS" ]; then
+          echo "WARN: no SMTP configured (set RESEND_API_KEY); auth emails are disabled, signups auto-confirmed" >&2
+          unset GOTRUE_SMTP_HOST GOTRUE_SMTP_PORT GOTRUE_SMTP_USER GOTRUE_SMTP_PASS
+          export GOTRUE_MAILER_AUTOCONFIRM=true
+        else
+          export GOTRUE_MAILER_AUTOCONFIRM=false
+        fi
+        unset NMT_RESEND_API_KEY
+        case "$$NMT_CAPTCHA_ENABLED" in
+          true|1|yes)
+            if [ -n "$$GOTRUE_SECURITY_CAPTCHA_SECRET" ] && [ -n "$$NMT_TURNSTILE_SITE_KEY" ]; then
+              export GOTRUE_SECURITY_CAPTCHA_ENABLED=true
+            else
+              echo "WARN: CAPTCHA_ENABLED=true but TURNSTILE_SECRET_KEY or NEXT_PUBLIC_TURNSTILE_SITE_KEY is empty; captcha stays off" >&2
+            fi ;;
+        esac
+        unset NMT_CAPTCHA_ENABLED NMT_TURNSTILE_SITE_KEY
+        exec auth
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: ${API_EXTERNAL_URL:-https://api.nmt-arena.fun}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres?search_path=auth
+      GOTRUE_DB_MAX_POOL_SIZE: "10"
+      GOTRUE_SITE_URL: ${SITE_URL:-https://nmt-arena.fun}
+      GOTRUE_URI_ALLOW_LIST: ${URI_ALLOW_LIST:-https://nmt-arena.fun/**,https://www.nmt-arena.fun/**}
+      GOTRUE_JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "10"
+      GOTRUE_PASSWORD_MIN_LENGTH: "8"
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      # GOTRUE_MAILER_AUTOCONFIRM is set by the entrypoint: false with SMTP, true without.
+      GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: "true"
+      GOTRUE_MAILER_OTP_EXP: "3600"
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "НМТ Арена: підтвердіть свою пошту"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "НМТ Арена: відновлення пароля"
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: "НМТ Арена: посилання для входу"
+      GOTRUE_MAILER_SUBJECTS_INVITE: "Вас запрошено до НМТ Арени"
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "НМТ Арена: підтвердіть нову адресу пошти"
+      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: "НМТ Арена: код підтвердження"
+      # Ukrainian HTML templates served by the web app (apps/web/public/email-templates).
+      # GoTrue fetches them over the internal network at send time (falls back to its
+      # built-in English template if web is unreachable). Links use {{ .SiteURL }}/callback
+      # with token_hash, so they work on any device/browser (no PKCE verifier needed).
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: ${MAILER_TEMPLATES_URL:-http://web:3000/email-templates}/confirm.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: ${MAILER_TEMPLATES_URL:-http://web:3000/email-templates}/recovery.html
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: ${MAILER_TEMPLATES_URL:-http://web:3000/email-templates}/magic-link.html
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: ${MAILER_TEMPLATES_URL:-http://web:3000/email-templates}/email-change.html
+      GOTRUE_MAILER_TEMPLATES_INVITE: ${MAILER_TEMPLATES_URL:-http://web:3000/email-templates}/invite.html
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: ${MAILER_TEMPLATES_URL:-http://web:3000/email-templates}/reauthentication.html
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-465}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-noreply@nmt-arena.fun}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-НМТ Арена}
+      GOTRUE_SMTP_MAX_FREQUENCY: 60s
+      NMT_RESEND_API_KEY: ${RESEND_API_KEY:-}
+      # Cloudflare Turnstile (see entrypoint).
+      GOTRUE_SECURITY_CAPTCHA_ENABLED: "false"
+      GOTRUE_SECURITY_CAPTCHA_PROVIDER: turnstile
+      GOTRUE_SECURITY_CAPTCHA_SECRET: ${TURNSTILE_SECRET_KEY:-}
+      GOTRUE_SECURITY_CAPTCHA_TIMEOUT: 10s
+      NMT_CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-true}
+      NMT_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+      # Rate limits (GoTrue-side; the gateway adds nginx limit_req on top).
+      GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "60"
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "150"
+      GOTRUE_RATE_LIMIT_VERIFY: "30"
+      GOTRUE_RATE_LIMIT_SIGN_IN_SIGN_UPS: "30"
+      GOTRUE_RATE_LIMIT_OTP: "30"
+      # OAuth (enabled by the entrypoint above only when *_CLIENT_ID is non-empty).
+      # Register this redirect at Google/Discord: https://api.nmt-arena.fun/auth/v1/callback
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "false"
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${API_EXTERNAL_URL:-https://api.nmt-arena.fun}/auth/v1/callback
+      GOTRUE_EXTERNAL_DISCORD_ENABLED: "false"
+      GOTRUE_EXTERNAL_DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      GOTRUE_EXTERNAL_DISCORD_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      GOTRUE_EXTERNAL_DISCORD_REDIRECT_URI: ${API_EXTERNAL_URL:-https://api.nmt-arena.fun}/auth/v1/callback
+      GOTRUE_LOG_LEVEL: info
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9999/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256m
+
+  rest:
+    <<: *defaults
+    image: postgrest/postgrest:v12.2.12
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_POOL: "15"
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_LOG_LEVEL: warn
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256m
+
+  gateway:
+    <<: *defaults
+    image: nginx:1.27-alpine
+    depends_on:
+      - auth
+      - rest
+    volumes:
+      - ./docker/gateway/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:8110:8000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128m
+
+  db-init:
+    image: postgres:15.19
+    restart: "no"
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_started
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./supabase:/supabase:ro
+      - ./docker/db-init:/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/entrypoint.sh"]
+
+  web:
+    <<: *defaults
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: *public-env
+    image: nmt-arena-web:latest
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      rest:
+        condition: service_started
+      gateway:
+        condition: service_started
+    environment:
+      <<: *public-env
+      NODE_ENV: production
+      TZ: Europe/Kyiv
+      SITE_URL: ${SITE_URL:-https://nmt-arena.fun}
+      # Server-side Supabase calls go straight to the gateway container.
+      SUPABASE_URL: http://gateway:8000
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?set SERVICE_ROLE_KEY}
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET}
+      ADMIN_RESET_PASSWORD: ${ADMIN_RESET_PASSWORD:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_IDS: ${TELEGRAM_ADMIN_IDS:-}
+      LIQPAY_PUBLIC_KEY: ${LIQPAY_PUBLIC_KEY:-}
+      LIQPAY_PRIVATE_KEY: ${LIQPAY_PRIVATE_KEY:-}
+      # true only while testing with LiqPay sandbox keys (sandbox payments then count as paid).
+      LIQPAY_SANDBOX: ${LIQPAY_SANDBOX:-false}
+      ADS_SSV_SECRET: ${ADS_SSV_SECRET:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-НМТ Арена <noreply@nmt-arena.fun>}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      KOFI_VERIFICATION_TOKEN: ${KOFI_VERIFICATION_TOKEN:-}
+    ports:
+      - "127.0.0.1:3110:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1g
+
+  backup:
+    <<: *defaults
+    image: prodrigestivill/postgres-backup-local:15-alpine-d257e5d
+    depends_on:
+      db:
+        condition: service_healthy
+    user: "${BACKUP_UID:-1001}:${BACKUP_GID:-1001}"
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_EXTRA_OPTS: "-Z6 --clean --if-exists --no-owner --quote-all-identifiers"
+      # go-cron format (seconds first): 03:30 Europe/Kyiv every day.
+      SCHEDULE: "0 30 3 * * *"
+      TZ: Europe/Kyiv
+      BACKUP_KEEP_DAYS: "14"
+      BACKUP_KEEP_WEEKS: "8"
+      BACKUP_KEEP_MONTHS: "6"
+      BACKUP_SUFFIX: .sql.gz
+      HEALTHCHECK_PORT: "8080"
+    volumes:
+      - ./backups:/backups
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+
+  # ---- tools profile: never public, bound to loopback only ----
+  meta:
+    <<: *defaults
+    profiles: ["tools"]
+    image: supabase/postgres-meta:v0.99.0
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PG_META_PORT: "8080"
+      PG_META_DB_HOST: db
+      PG_META_DB_PORT: "5432"
+      PG_META_DB_NAME: postgres
+      PG_META_DB_USER: postgres
+      PG_META_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      CRYPTO_KEY: ${PG_META_CRYPTO_KEY:-}
+
+  studio:
+    <<: *defaults
+    profiles: ["tools"]
+    image: supabase/studio:2026.09.21-sha-512201d
+    depends_on:
+      - meta
+    environment:
+      HOSTNAME: 0.0.0.0
+      STUDIO_PG_META_URL: http://meta:8080
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PG_META_CRYPTO_KEY: ${PG_META_CRYPTO_KEY:-}
+      DEFAULT_ORGANIZATION_NAME: NMT Arena
+      DEFAULT_PROJECT_NAME: NMT Arena
+      SUPABASE_URL: http://gateway:8000
+      SUPABASE_PUBLIC_URL: ${API_EXTERNAL_URL:-https://api.nmt-arena.fun}
+      SUPABASE_ANON_KEY: ${ANON_KEY}
+      SUPABASE_SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      NEXT_PUBLIC_ENABLE_LOGS: "false"
+    ports:
+      - "127.0.0.1:54323:3000"
+
+volumes:
+  db-data:

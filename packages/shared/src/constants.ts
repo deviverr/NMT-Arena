@@ -1,4 +1,4 @@
-export const APP_NAME = "NMT Arena";
+export const APP_NAME = "НМТ Арена";
 export const APP_DOMAIN = "nmt-arena.fun";
 export const SOURCE_SITE = "zno.osvita.ua";
 
@@ -67,7 +67,11 @@ export const badges = [
   { slug: "top_100", nameUa: "Перший крок", descriptionUa: "Потрапив у топ 100 глобально", emoji: "🚀", triggerType: "global_rank", triggerValue: { rank: 100 }, isRare: false, xpReward: 100 },
   { slug: "speed_demon", nameUa: "Блискавка", descriptionUa: "90%+ менш ніж за половину часу", emoji: "⚡", triggerType: "speed_and_score", triggerValue: { score_percent: 90, time_ratio: 0.5 }, isRare: true, xpReward: 120 },
   { slug: "grinder", nameUa: "Стаханівець", descriptionUa: "50 тестів загалом", emoji: "⛏️", triggerType: "tests_count", triggerValue: { count: 50 }, isRare: false, xpReward: 200 },
-  { slug: "legend", nameUa: "Легенда Арени", descriptionUa: "Досяг рангу 200 з Усього", emoji: "👑", triggerType: "rank", triggerValue: { rank: "👑 200 з Усього" }, isRare: true, xpReward: 500 }
+  { slug: "legend", nameUa: "Легенда Арени", descriptionUa: "Досяг рангу 200 з Усього", emoji: "👑", triggerType: "rank", triggerValue: { rank: "👑 200 з Усього" }, isRare: true, xpReward: 500 },
+  { slug: "f2p", nameUa: "F2P Легенда", descriptionUa: "Зібрав монетні прикраси без переваги за донат", emoji: "🆓", triggerType: "shop_collection", triggerValue: { coin_only_cosmetics: true }, isRare: true, xpReward: 0 },
+  { slug: "collector", nameUa: "Колекціонер", descriptionUa: "Має 10 предметів у інвентарі", emoji: "🎒", triggerType: "inventory_count", triggerValue: { count: 10 }, isRare: false, xpReward: 100 },
+  { slug: "duelist", nameUa: "Дуелянт", descriptionUa: "Виграв першу дуель", emoji: "⚔️", triggerType: "duel_wins", triggerValue: { count: 1 }, isRare: false, xpReward: 80 },
+  { slug: "monthly_spark", nameUa: "Іскра місяця", descriptionUa: "Досяг першої місячної віхи", emoji: "✨", triggerType: "season_milestone", triggerValue: { tier: 1 }, isRare: false, xpReward: 50 }
 ] as const;
 
 export const quests = [

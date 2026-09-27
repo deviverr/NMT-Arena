@@ -2,33 +2,188 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme tokens (RGB channels, consumed by tailwind.config.ts semantic colors). */
 :root {
   color-scheme: light;
+  --bg: 246 250 247;
+  --card: 255 255 255;
+  --inset: 240 247 242;
+  --elevated: 255 255 255;
+  --fg: 15 23 42;
+  --muted: 71 85 105;
+  --subtle: 100 116 139;
+  --line: 212 237 218;
+  --line-strong: 168 213 181;
+  --accent: 21 122 63;
+  --accent-soft: 220 241 227;
+  --accent-soft-fg: 15 96 51;
+  --coin: 180 83 9;
+  --coin-soft: 254 243 199;
+  --danger: 220 38 38;
+  --danger-soft: 254 242 242;
+  --sidebar-w: 15rem;
+  --bottombar-h: 4rem;
 }
 
 .dark {
   color-scheme: dark;
+  --bg: 14 21 18;
+  --card: 20 32 26;
+  --inset: 16 25 20;
+  --elevated: 26 40 33;
+  --fg: 236 253 243;
+  --muted: 192 214 200;
+  --subtle: 141 170 152;
+  --line: 32 60 44;
+  --line-strong: 15 96 51;
+  --accent: 109 191 138;
+  --accent-soft: 16 52 33;
+  --accent-soft-fg: 212 237 218;
+  --coin: 252 211 77;
+  --coin-soft: 58 36 8;
+  --danger: 248 113 113;
+  --danger-soft: 69 20 20;
+}
+
+html[data-sidebar="collapsed"] {
+  --sidebar-w: 4.75rem;
 }
 
 body {
   min-height: 100vh;
-  background: #f6faf7;
+  background: rgb(var(--bg));
+  color: rgb(var(--fg));
 }
 
-.dark body {
-  background: #0e1512;
+/* Auth-gated chrome: rendered on the server for both states, the inactive one hidden. */
+html:not([data-auth="1"]) .auth-only,
+html[data-auth="1"] .guest-only {
+  display: none !important;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+  input, select, textarea {
+    color: rgb(var(--fg));
+  }
+  ::placeholder {
+    color: rgb(var(--subtle));
+  }
 }
 
 @layer components {
   .arena-card {
-    @apply rounded-3xl border border-arena-100 bg-white p-6 shadow-sm dark:border-arena-900 dark:bg-[#14201a];
+    @apply rounded-3xl border border-line bg-card p-5 shadow-sm transition-colors dark:shadow-none sm:p-6;
+  }
+
+  .arena-input {
+    @apply min-h-11 w-full rounded-2xl border border-line-strong bg-card px-4 text-fg placeholder:text-subtle focus:border-arena-500 focus:outline-none focus:ring-2 focus:ring-arena-500/30 dark:bg-inset;
   }
 
   .arena-button {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl bg-arena-500 px-6 py-3 font-semibold text-white transition hover:bg-arena-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 dark:ring-offset-[#0e1512];
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-arena-500 px-6 py-3 font-semibold text-white transition hover:bg-arena-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed;
   }
 
   .arena-button-secondary {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl border border-arena-200 bg-white px-6 py-3 font-semibold text-arena-700 transition hover:bg-arena-50 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 dark:border-arena-800 dark:bg-[#18251e] dark:text-arena-100 dark:hover:bg-arena-900;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-line-strong bg-card px-6 py-3 font-semibold text-accent-soft-fg transition hover:bg-accent-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:bg-inset;
+  }
+
+  .arena-chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-bold text-accent-soft-fg;
+  }
+
+  /* Wide tables scroll inside their card instead of the page. */
+  .arena-table-wrap {
+    @apply -mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0;
+  }
+}
+
+@layer utilities {
+  @keyframes arena-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  @keyframes arena-blob-1 {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    40% { transform: translate(6%, 4%) scale(1.08); }
+    70% { transform: translate(-4%, 6%) scale(0.94); }
+  }
+  @keyframes arena-blob-2 {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(-5%, -3%) scale(1.06); }
+    66% { transform: translate(4%, -5%) scale(0.96); }
+  }
+  @keyframes arena-blob-3 {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(3%, -4%) scale(1.04); }
+  }
+  @keyframes arena-pop {
+    0% { transform: scale(0.92); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes arena-shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  @keyframes arena-live-mesh {
+    0%, 100% { background-position: 0% 0%, 100% 0%, 50% 100%, 0% 90%, 0% 0%; transform: scale(1) rotate(0deg); }
+    28% { background-position: 16% 10%, 78% 18%, 45% 78%, 18% 84%, 0% 0%; transform: scale(1.035) rotate(0.35deg); }
+    58% { background-position: 7% 23%, 92% 4%, 64% 86%, 8% 70%, 0% 0%; transform: scale(1.02) rotate(-0.28deg); }
+    82% { background-position: 20% 8%, 84% 22%, 52% 72%, 26% 92%, 0% 0%; transform: scale(1.045) rotate(0.2deg); }
+  }
+  @keyframes arena-mesh-sheen {
+    0%, 100% { opacity: .65; transform: translateX(-2%); }
+    50% { opacity: .95; transform: translateX(2%); }
+  }
+  .animate-float { animation: arena-float 4s ease-in-out infinite; }
+  .animate-pop { animation: arena-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .animate-blob-1 { animation: arena-blob-1 14s ease-in-out infinite; }
+  .animate-blob-2 { animation: arena-blob-2 18s ease-in-out infinite; }
+  .animate-blob-3 { animation: arena-blob-3 22s ease-in-out infinite; }
+  .animate-live-mesh { animation: arena-live-mesh 16s ease-in-out infinite; }
+  .animate-mesh-sheen { animation: arena-mesh-sheen 9s ease-in-out infinite; }
+  @keyframes arena-sheet-up {
+    0% { transform: translateY(100%); }
+    100% { transform: translateY(0); }
+  }
+  @keyframes arena-fade-in {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes arena-burst {
+    0% { transform: scale(0.4); opacity: 0; }
+    55% { transform: scale(1.12); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes arena-confetti {
+    0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+    100% { transform: translate(var(--dx, 0), var(--dy, -80px)) rotate(var(--rot, 180deg)); opacity: 0; }
+  }
+  .animate-sheet-up { animation: arena-sheet-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .animate-fade-in { animation: arena-fade-in 0.2s ease-out both; }
+  .animate-burst { animation: arena-burst 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .animate-confetti { animation: arena-confetti 0.9s ease-out both; }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .pt-safe { padding-top: env(safe-area-inset-top); }
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+  .animate-shimmer {
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    background-size: 200% 100%;
+    animation: arena-shimmer 2.2s linear infinite;
+  }
+}
+
+/* Respect users who prefer reduced motion - disable non-essential animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }

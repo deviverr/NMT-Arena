@@ -1,213 +1,96 @@
-# NMT Arena
+# НМТ Арена (NMT Arena)
 
-> Gamified Ukrainian NMT/ZNO prep: real tests, live XP, streaks, badges, quests, and leaderboards.
+> Gamified Ukrainian NMT prep: real tests on zno.osvita.ua, live XP, streaks, badges, quests,
+> duels, seasons, leaderboards — with an anti-AI fair-play system.
 
-NMT Arena is a monorepo for a two-part product:
+Production: https://nmt-arena.fun (web) · https://api.nmt-arena.fun (self-hosted Supabase gateway)
 
-- A **Next.js website** for profiles, leaderboards, groups, daily challenges, quests, badges, and share cards.
-- A **Chrome Manifest V3 extension** that runs on `zno.osvita.ua`, detects finished test results, shows a live HUD, and submits validated sessions to the website.
-
-The goal is simple: students keep practicing on real NMT/ZNO tests, while NMT Arena turns progress into visible momentum.
-
-## Product Loop
-
-1. Install the Chrome extension.
-2. Log in with Google or Discord through the website.
-3. Take real tests on `zno.osvita.ua`.
-4. The extension detects the result, calculates a secure session hash, and submits the score.
-5. The platform awards XP, updates streaks, grants badges, advances quests, and refreshes leaderboards.
-
-## Tech Stack
-
-| Layer | Tech |
-| --- | --- |
-| Monorepo | pnpm workspaces + Turborepo |
-| Website | Next.js 14 App Router + React + TypeScript |
-| Styling | Tailwind CSS, Material You inspired green theme |
-| Auth + DB | Supabase Auth, Postgres, RLS, Realtime-ready tables |
-| Extension | Chrome MV3 + Vite + React popup |
-| Validation | Zod schemas in `packages/shared` |
-| OG Images | `@vercel/og` |
-
-## Repository Layout
+## What's in the repo
 
 ```txt
-nmt-arena/
-├─ apps/
-│  ├─ web/                 # Next.js website
-│  └─ extension/           # Chrome MV3 extension
-├─ packages/
-│  ├─ shared/              # constants, schemas, XP, anti-cheat helpers
-│  └─ supabase/            # typed Supabase clients + DB types
-├─ supabase/
-│  ├─ migrations/          # SQL schema, RLS, views, functions
-│  └─ seed.sql             # subjects, badges, quests, daily challenge seed
-├─ package.json
-├─ pnpm-workspace.yaml
-├─ turbo.json
-└─ .env.example
+apps/
+  web/           Next.js 15 (App Router, standalone output) — site, API routes, admin, Telegram Mini App admin
+  extension/     WXT browser extension (Chrome/Edge, Firefox, Safari; MV3) for zno.osvita.ua
+packages/
+  shared/        constants, zod schemas, XP/coins/anti-cheat rules, TERMS_VERSION
+  supabase/      typed Supabase clients + DB types
+supabase/
+  migrations/    SQL schema, RLS, functions (applied once each by db-init)
+  seed.sql
+docker/
+  gateway/       nginx gateway: nginx.conf (local), nginx.prod.conf (prod: CORS allowlist, rate limits)
+  db-init/       one-shot migration runner + grants
+  postgres/init/ Supabase roles for a fresh cluster
+deploy/          production scripts + host nginx configs + runbook (deploy/README.md)
+docker-compose.yml       local full stack
+docker-compose.dev.yml   local overrides (Postgres on 127.0.0.1:54322)
+docker-compose.prod.yml  standalone production stack (nekuserver)
 ```
 
-## Features
+Product features (web): profiles, global/subject leaderboards, groups & classes (teacher fair-play
+report), friends, daily challenges & quests, badges, **гривеньки** (virtual currency) & cosmetics
+shop, **LiqPay** paid backpacks (49/99/199/399 ₴) and cosmetics, promo codes, rewarded ads,
+seasons (free/premium track), duels, notification center + Resend email reminders, Ko-fi
+supporter perks, admin (`/admin`) and Telegram Mini App admin (`/admin/telegram`), Turnstile on
+auth, GA4/Google Ads/PostHog behind a consent banner, legal pages (`/terms`, `/privacy-policy`, `/faq`,
+`/fair-play`, `/about`, `/support`).
 
-### Website
+## Local development
 
-- Ukrainian landing page with product loop, rank ladder, badges, and daily challenge teaser.
-- Auth pages for Supabase OAuth.
-- Global and subject leaderboard routes.
-- Public profile pages with XP, ranks, badges, recent sessions, and subject breakdown sections.
-- Personal profile route.
-- Challenges and quests page.
-- Groups pages.
-- Session ingestion API for extension submissions.
-- Leaderboard API with filter support.
-- Dynamic OG images for profiles and score sharing.
-- Dark mode, responsive Tailwind design, accessible buttons and focus states.
+Requirements: Node 20, pnpm 9.15.4 (`corepack enable`), Docker.
 
-### Chrome Extension
+```sh
+pnpm install --frozen-lockfile
 
-- Manifest V3 extension shell.
-- React popup with connected/disconnected states.
-- Background auth bridge for website login.
-- Content script for `zno.osvita.ua`.
-- Shadow DOM HUD with timer, XP, messages, and draggable panel.
-- Result detector with Ukrainian text parsing.
-- Fingerprint tracker for timing, interactions, viewport, and visibility changes.
-- Secure session hash generation before API submission.
+# Full local stack (Postgres + GoTrue + PostgREST + gateway + Studio + web in Docker):
+docker compose --env-file .env.docker up --build
+#   web http://localhost:3000 · api http://localhost:8000 · studio http://localhost:54323
+# Expose Postgres for type generation / psql:
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.docker up -d
 
-### Backend/Supabase
+# Or run only the backend in Docker and the web app with hot reload:
+docker compose --env-file .env.docker up -d db auth rest gateway db-init
+cp .env.example apps/web/.env.local   # fill ANON/SERVICE keys from .env.docker
+pnpm --filter @nmt-arena/web dev
 
-- Tables for profiles, subjects, test sessions, XP events, badges, daily challenges, quests, friends, groups, and group members.
-- Row Level Security policies.
-- Global and subject leaderboard views.
-- `award_xp` RPC with daily XP cap.
-- `update_streak` RPC.
-- Seed data for NMT subjects, 15 badge definitions, quest templates, and a daily challenge.
-
-## Quick Start
-
-```bash
-pnpm install
-pnpm dev
+# Extension
+pnpm --filter @nmt-arena/extension dev            # Chrome
+pnpm --filter @nmt-arena/extension dev:firefox
 ```
 
-Copy the environment template before running authenticated flows:
+`.env.docker` (gitignored) holds local demo secrets. The local gateway only allows CORS from
+`http://localhost:*`, `http://127.0.0.1:*` and extension origins. Captcha is off locally unless
+`CAPTCHA_ENABLED=true` and both Turnstile keys are set (Cloudflare test keys work).
+Every variable is documented in `.env.example` (local) and `.env.production.example` (prod).
 
-```bash
-cp .env.example .env.local
+## Checks (same as CI)
+
+```sh
+pnpm typecheck && pnpm lint && pnpm test
+pnpm build:web
+pnpm --filter @nmt-arena/extension build        # chrome + firefox + safari
+pnpm --filter @nmt-arena/extension lint:firefox  # web-ext lint
+docker compose -f docker-compose.prod.yml --env-file .env.production.example config -q
+docker build -f apps/web/Dockerfile .
 ```
 
-On Windows PowerShell:
+CI (`.github/workflows/ci.yml`): frozen-lockfile install, typecheck, lint, test, web build,
+all extension targets, web-ext lint, compose validation, `nginx -t` (gateway + host configs
+with stub certs), shellcheck, Docker image build.
 
-```powershell
-Copy-Item .env.example .env.local
+## Production
+
+Self-hosted on nekuserver behind Cloudflare + host nginx. Full runbook: **[deploy/README.md](deploy/README.md)**;
+release checklist: **[RELEASE.md](RELEASE.md)**.
+
+```sh
+deploy/generate-secrets.sh        # once: deploy/.env.production (or --update to add new keys)
+deploy/import-beta-env.sh         # once: OAuth/GA/Telegram/Turnstile from the beta env
+deploy/deploy.sh                  # rsync -> build on server -> db-init migrations -> health checks
+deploy/install-cron.sh            # host crontab (daily 00:05 Kyiv, reminders 18:00 Kyiv)
+deploy/rollback.sh | logs.sh | backup-now.sh | restore.sh | studio-tunnel.sh
 ```
-
-## Environment Variables
-
-```env
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-
-# Extension connects to this
-NEXT_PUBLIC_API_URL=https://nmt-arena.fun
-
-# Optional transactional email
-RESEND_API_KEY=
-
-# Extension build
-VITE_API_URL=https://nmt-arena.fun
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
-```
-
-## Scripts
-
-```bash
-pnpm dev              # run all dev servers through Turbo
-pnpm build            # build all apps/packages
-pnpm build:web        # build only the website
-pnpm build:extension  # build only the Chrome extension
-pnpm lint             # run lint/type-style checks
-pnpm typecheck        # TypeScript checks
-pnpm test             # unit tests
-pnpm db:migrate       # push Supabase migrations
-pnpm db:seed          # seed Supabase data
-```
-
-## Supabase Setup
-
-1. Create a Supabase project.
-2. Enable Google and Discord auth providers.
-3. Fill `.env.local` with Supabase URL, anon key, and service role key.
-4. Apply migrations:
-
-```bash
-pnpm db:migrate
-```
-
-5. Seed base data:
-
-```bash
-pnpm db:seed
-```
-
-The schema is in `supabase/migrations/202605290001_initial_schema.sql`.
-
-## Extension Setup
-
-Build the extension:
-
-```bash
-pnpm build:extension
-```
-
-Then load it in Chrome:
-
-1. Open `chrome://extensions`.
-2. Enable Developer Mode.
-3. Click **Load unpacked**.
-4. Select `apps/extension/dist`.
-5. Open the extension popup and connect your NMT Arena account.
-
-## XP Rules
-
-XP calculation lives in `packages/shared/src/xp.ts` and is shared by the web app and extension-facing API.
-
-- Base XP: `correct answers * 10`
-- Speed bonus: `+5 XP per correct answer` when average time is under 30 seconds per question
-- Streak multiplier: `1.5x` at 5+ streak, `2x` at 10+ streak
-- Per-session cap before award: `800 XP`
-- Daily test XP cap in the database RPC: `2000 XP`
-
-## Ranks
-
-| XP | Rank |
-| ---: | --- |
-| 0 | 🎒 Школяр |
-| 500 | 📖 Абітурієнт |
-| 2,000 | ☕ Зубрила |
-| 6,000 | 🧠 НМТшник |
-| 15,000 | 🔥 Топ Предмет |
-| 30,000 | 👑 200 з Усього |
-
-## Development Notes
-
-- This repo is an early full-stack scaffold, not a deployed production instance yet.
-- The extension detector is intentionally resilient, but `zno.osvita.ua` markup can change; add fixtures as the detector matures.
-- Local dependency installation previously hit a pnpm + Windows + Node 24 rename issue. Node 20 LTS is recommended for the next validation pass.
-- `git diff --check` and static manifest parsing passed during scaffold creation.
-
-## Roadmap
-
-- Add real fixture coverage for multiple `zno.osvita.ua` result page variants.
-- Finish end-to-end Supabase integration tests.
-- Add CI for typecheck, tests, web build, and extension build.
-- Add generated extension icons and Chrome Web Store packaging.
-- Add richer profile editing, group creation, friend flows, and quest completion UI.
 
 ## License
 
-MIT. See `LICENSE`.
+See [LICENSE](LICENSE).

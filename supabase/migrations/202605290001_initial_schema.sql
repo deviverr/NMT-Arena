@@ -208,6 +208,7 @@ select
   p.tests_completed,
   rank() over (order by p.total_xp desc) as global_rank
 from profiles p
+where p.tests_completed > 0
 order by p.total_xp desc;
 
 create or replace view leaderboard_by_subject as

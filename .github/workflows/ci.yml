@@ -1,0 +1,164 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+  # Placeholder public config: builds must not depend on real secrets.
+  NEXT_PUBLIC_SUPABASE_URL: https://api.nmt-arena.fun
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
+  NEXT_PUBLIC_API_URL: https://nmt-arena.fun
+  NEXT_PUBLIC_SITE_URL: https://nmt-arena.fun
+  VITE_API_URL: https://nmt-arena.fun
+  VITE_SUPABASE_URL: https://api.nmt-arena.fun
+  VITE_SUPABASE_ANON_KEY: ci-anon-key
+  WXT_API_URL: https://nmt-arena.fun
+  WXT_SUPABASE_URL: https://api.nmt-arena.fun
+  WXT_SUPABASE_ANON_KEY: ci-anon-key
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build web
+        run: pnpm build:web
+
+      - name: Build extension (all targets)
+        working-directory: apps/extension
+        # `build` chains every browser target (chrome, firefox, safari, ...). Any extra
+        # build:<target> script that `build` does not already call is run too
+        # (build:dev is skipped: it is a development build of chrome).
+        run: |
+          pnpm run build
+          extra=$(node -e '
+            const s = require("./package.json").scripts || {};
+            const main = s.build || "";
+            console.log(Object.keys(s)
+              .filter((k) => /^build:/.test(k) && k !== "build:dev" && !main.includes("run " + k))
+              .join(" "));
+          ')
+          for s in $extra; do
+            echo "::group::pnpm run $s"
+            pnpm run "$s"
+            echo "::endgroup::"
+          done
+          ls -1 .output
+
+      - name: web-ext lint (Firefox build)
+        working-directory: apps/extension
+        run: |
+          if node -e 'process.exit(require("./package.json").scripts?.["lint:firefox"] ? 0 : 1)'; then
+            pnpm run lint:firefox
+          else
+            dir=$(ls -d .output/firefox-mv* | head -1)
+            pnpm exec web-ext lint --source-dir "$dir"
+          fi
+
+      - name: Upload extension builds
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-builds
+          path: |
+            apps/extension/.output/
+            !apps/extension/.output/**/*.map
+          if-no-files-found: ignore
+          retention-days: 7
+
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose files
+        run: |
+          docker compose -f docker-compose.prod.yml --env-file .env.production.example config -q
+          # Local stack with the example env (dummy values are fine for validation).
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.example config -q
+
+      - name: Validate gateway nginx configs
+        run: |
+          for conf in nginx.conf nginx.prod.conf; do
+            docker run --rm --add-host auth:127.0.0.1 --add-host rest:127.0.0.1 \
+              -v "$PWD/docker/gateway/$conf:/etc/nginx/nginx.conf:ro" \
+              nginx:1.27-alpine nginx -t
+          done
+
+      - name: Validate host nginx configs (stub certs)
+        run: |
+          set -eu
+          t=$(mktemp -d)
+          mkdir -p "$t/le/live/nmt-arena.fun" "$t/snippets" "$t/conf.d" "$t/sites"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=nmt-arena.fun \
+            -keyout "$t/le/live/nmt-arena.fun/privkey.pem" -out "$t/le/live/nmt-arena.fun/fullchain.pem" 2>/dev/null
+          printf 'ssl_session_cache shared:le_nginx_SSL:10m;\nssl_protocols TLSv1.2 TLSv1.3;\n' > "$t/le/options-ssl-nginx.conf"
+          openssl dhparam -dsaparam -out "$t/le/ssl-dhparams.pem" 2048 2>/dev/null
+          printf 'geo $realip_remote_addr $is_cloudflare { default 0; 173.245.48.0/20 1; }\n' > "$t/conf.d/cloudflare-geo.conf"
+          cp deploy/nginx/nmt-arena-ratelimit.conf "$t/conf.d/"
+          cp deploy/nginx/nmt-arena-cloudflare-realip.inc "$t/snippets/"
+          cp deploy/nginx/nmt-arena.fun.conf deploy/nginx/api.nmt-arena.fun.conf deploy/nginx/nmt-arena-bootstrap.conf "$t/sites/"
+          printf 'events {}\nhttp {\n include /etc/nginx/conf.d/*.conf;\n include /etc/nginx/sites-enabled/*;\n}\n' > "$t/nginx.conf"
+          docker run --rm \
+            -v "$t/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$t/conf.d:/etc/nginx/conf.d:ro" \
+            -v "$t/snippets:/etc/nginx/snippets:ro" \
+            -v "$t/sites:/etc/nginx/sites-enabled:ro" \
+            -v "$t/le:/etc/letsencrypt:ro" \
+            nginx:1.27-alpine nginx -t
+
+      - name: Shellcheck
+        run: |
+          docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x \
+            deploy/*.sh deploy/nginx/*.sh docker/db-init/*.sh
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_SUPABASE_URL=https://api.nmt-arena.fun
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-anon-key
+            NEXT_PUBLIC_API_URL=https://nmt-arena.fun
+            NEXT_PUBLIC_SITE_URL=https://nmt-arena.fun

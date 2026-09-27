@@ -2,31 +2,94 @@ import type { Metadata } from "next";
 import { Nunito } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
-import { Navbar } from "@/components/layout/Navbar";
+import { AppShell } from "@/components/layout/AppShell";
+import { shellBootScript } from "@/components/layout/nav-config";
 import { Footer } from "@/components/layout/Footer";
+import { ConsentBanner } from "@/components/analytics/ConsentBanner";
+import { GoogleTagManager } from "@/components/analytics/GoogleTagManager";
 
 const nunito = Nunito({ subsets: ["cyrillic", "latin"], variable: "--font-nunito", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "NMT Arena",
-  description: "Гейміфікована підготовка до НМТ із XP, рангами, бейджами та лідербордом.",
+  title: {
+    default: "НМТ Арена - гейміфікована підготовка до НМТ",
+    template: "%s - НМТ Арена"
+  },
+  description:
+    "Гейміфікована підготовка до НМТ із XP, рангами, бейджами та лідербордом. Проходь реальні тести, змагайся з друзями та підіймайся в рейтингу.",
+  applicationName: "НМТ Арена",
   metadataBase: new URL("https://nmt-arena.fun"),
+  // English aliases kept as keywords (not shown to users) for cross-language discoverability.
+  keywords: [
+    "НМТ", "НМТ Арена", "підготовка до НМТ", "ЗНО", "тести НМТ", "лідерборд НМТ",
+    "NMT Arena", "NMT prep", "Ukrainian national test", "ЗНО підготовка"
+  ],
+  alternates: {
+    canonical: "/",
+    languages: {
+      "uk-UA": "/",
+      "en": "/?lang=en",
+      "ru": "/?lang=ru",
+      "x-default": "/"
+    }
+  },
+  robots: { index: true, follow: true },
   openGraph: {
-    title: "NMT Arena",
-    description: "Готуйся до НМТ з кайфом.",
+    type: "website",
+    title: "НМТ Арена - готуйся до НМТ з кайфом",
+    description: "Гейміфікована підготовка до НМТ: XP, ранги, бейджі, лідерборд і дуелі з друзями.",
     url: "https://nmt-arena.fun",
-    siteName: "NMT Arena"
+    siteName: "НМТ Арена",
+    locale: "uk_UA"
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "НМТ Арена",
+    description: "Гейміфікована підготовка до НМТ."
   }
 };
 
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: "НМТ Арена",
+      alternateName: "NMT Arena",
+      url: "https://nmt-arena.fun",
+      logo: "https://nmt-arena.fun/favicon-96x96.png",
+      sameAs: ["https://github.com/deviverr/NMT-Arena"]
+    },
+    {
+      "@type": "WebSite",
+      name: "НМТ Арена",
+      alternateName: "NMT Arena",
+      url: "https://nmt-arena.fun",
+      inLanguage: ["uk", "en", "ru"],
+      description: "Гейміфікована підготовка до НМТ із XP, рангами, бейджами та лідербордом.",
+      potentialAction: {
+        "@type": "SearchAction",
+        target: "https://nmt-arena.fun/profile/{search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    }
+  ]
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const gaId = process.env.NEXT_PUBLIC_GA_ID;
+  const googleAdsId = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
   return (
     <html lang="uk" suppressHydrationWarning>
-      <body className={`${nunito.variable} font-sans text-slate-950 antialiased dark:text-arena-50`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: shellBootScript }} />
+      </head>
+      <body className={`${nunito.variable} min-h-screen bg-canvas font-sans text-fg antialiased`}>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        {(gaId || googleAdsId) && <GoogleTagManager gaId={gaId} adsId={googleAdsId} />}
         <Providers>
-          <Navbar />
-          <main>{children}</main>
-          <Footer />
+          <AppShell footer={<Footer />}>{children}</AppShell>
+          <ConsentBanner />
         </Providers>
       </body>
     </html>

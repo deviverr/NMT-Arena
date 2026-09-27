@@ -1,0 +1,6 @@
+# Local-only overrides: expose Postgres for type generation / debugging.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.docker up -d
+services:
+  db:
+    ports:
+      - "127.0.0.1:54322:5432"

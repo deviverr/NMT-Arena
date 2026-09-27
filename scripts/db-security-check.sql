@@ -1,0 +1,339 @@
+-- DB security regression check. Runs as postgres, switches to anon /
+-- authenticated (with request.jwt.claims like PostgREST does) and asserts what
+-- the API roles can and cannot do. Everything happens in one transaction that
+-- is rolled back. Prints PASS/FAIL per check; errors out if any check fails.
+--
+--   scripts/db-security-check.sh            (uses docker compose project nmtbeta)
+\set ON_ERROR_STOP 1
+\pset footer off
+begin;
+
+set local client_min_messages = warning;
+
+-- ---------------------------------------------------------------------------
+-- Fixtures: two users (profiles via handle_new_user trigger), a session with a
+-- fingerprint, groups, a notification.
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email, aud, role, raw_user_meta_data, created_at, updated_at)
+values
+  ('00000000-0000-4000-a000-00000000000a', 'secchk_alice@example.test', 'authenticated', 'authenticated', '{"username":"secchk_alice"}', now(), now()),
+  ('00000000-0000-4000-a000-00000000000b', 'secchk_bob@example.test', 'authenticated', 'authenticated', '{"username":"secchk_bob"}', now(), now());
+
+update profiles set tests_completed = 3, total_xp = 500, coin_balance = 50
+where id in ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b');
+
+insert into test_sessions (id, user_id, subject_id, source_site, score, total_questions, score_percent,
+  time_spent_seconds, xp_earned, session_hash, fingerprint)
+values ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000b',
+  (select id from subjects where slug = 'math'), 'zno.osvita.ua', 8, 10, 80, 300, 100, 'secchk-hash-1', '{"ua":"secret"}');
+
+insert into groups (id, name, owner_id, privacy, join_mode, invite_code) values
+  ('00000000-0000-4000-c000-000000000001', 'secchk private approval', '00000000-0000-4000-a000-00000000000b', 'private', 'approval', 'SECCHK01'),
+  ('00000000-0000-4000-c000-000000000002', 'secchk public open', '00000000-0000-4000-a000-00000000000b', 'public', 'invite_code', 'SECCHK02');
+insert into group_members (group_id, user_id, role) values
+  ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-a000-00000000000b', 'owner'),
+  ('00000000-0000-4000-c000-000000000002', '00000000-0000-4000-a000-00000000000b', 'owner');
+
+insert into notifications (id, user_id, type, title) values
+  ('00000000-0000-4000-d000-000000000001', '00000000-0000-4000-a000-00000000000a', 'test', 'hello');
+
+-- ---------------------------------------------------------------------------
+-- Harness
+-- ---------------------------------------------------------------------------
+create temp table secchk_results (id serial, status text, label text, detail text);
+
+-- expect: 'denied'  -> must raise one of p_states (default 42501)
+--         'ok'      -> must not raise
+--         'rows'    -> must not raise and affect/return >= 1 row
+--         'no_rows' -> must affect/return 0 rows, or be denied (42501)
+create function pg_temp.chk(p_label text, p_role text, p_uid uuid, p_sql text, p_expect text,
+                            p_states text[] default array['42501']) returns void
+language plpgsql as $$
+declare
+  n bigint := 0;
+  err_state text;
+  err_msg text;
+  ok boolean;
+  detail text;
+begin
+  begin
+    execute format('set local role %I', p_role);
+    perform set_config('request.jwt.claims',
+      case when p_uid is null then json_build_object('role', p_role)::text
+           else json_build_object('sub', p_uid, 'role', p_role)::text end, true);
+    execute p_sql;
+    get diagnostics n = row_count;
+  exception when others then
+    get stacked diagnostics err_state = returned_sqlstate, err_msg = message_text;
+  end;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+
+  if p_expect = 'denied' then
+    ok := err_state = any(p_states);
+  elsif p_expect = 'ok' then
+    ok := err_state is null;
+  elsif p_expect = 'rows' then
+    ok := err_state is null and n > 0;
+  elsif p_expect = 'no_rows' then
+    ok := (err_state is null and n = 0) or err_state = '42501';
+  else
+    raise exception 'bad expectation %', p_expect;
+  end if;
+
+  detail := case when err_state is not null then err_state || ' ' || err_msg else 'rows=' || n end;
+  insert into secchk_results (status, label, detail)
+  values (case when ok then 'PASS' else 'FAIL' end, p_role || ': ' || p_label, left(detail, 140));
+end;
+$$;
+
+create function pg_temp.assert(p_label text, p_ok boolean, p_detail text default '') returns void
+language sql as $$
+  insert into secchk_results (status, label, detail)
+  values (case when p_ok then 'PASS' else 'FAIL' end, p_label, p_detail);
+$$;
+
+select pg_temp.assert('handle_new_user created profiles from signup metadata',
+  (select count(*) from profiles where username in ('secchk_alice', 'secchk_bob')) = 2);
+
+-- ---------------------------------------------------------------------------
+-- Service-only SECURITY DEFINER RPCs: anon + authenticated must be denied.
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('exec ' || fn, r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end, 'select ' || call, 'denied')
+from (values
+  ('award_xp', $$public.award_xp('00000000-0000-4000-a000-00000000000a', 1000, 'test_complete', null)$$),
+  ('update_streak', $$public.update_streak('00000000-0000-4000-a000-00000000000a')$$),
+  ('advance_quests', $$public.advance_quests('00000000-0000-4000-a000-00000000000a', 100, 'math')$$),
+  ('award_coins', $$public.award_coins('00000000-0000-4000-a000-00000000000a', 1000, 'purchase', null)$$),
+  ('spend_coins', $$public.spend_coins('00000000-0000-4000-a000-00000000000b', 10, 'shop_spend')$$),
+  ('buy_cosmetic_with_coins', $$public.buy_cosmetic_with_coins('00000000-0000-4000-a000-00000000000a', 1)$$),
+  ('complete_purchase', $$public.complete_purchase('x')$$),
+  ('add_season_xp', $$public.add_season_xp('00000000-0000-4000-a000-00000000000a', 1000)$$),
+  ('unlock_season_premium', $$public.unlock_season_premium('00000000-0000-4000-a000-00000000000a', gen_random_uuid())$$),
+  ('claim_season_tier', $$public.claim_season_tier('00000000-0000-4000-a000-00000000000a', 1)$$),
+  ('settle_duel_for_session', $$public.settle_duel_for_session('00000000-0000-4000-a000-00000000000a', 1, 100, gen_random_uuid())$$),
+  ('redeem_promo_code', $$public.redeem_promo_code('00000000-0000-4000-a000-00000000000a', 'X')$$),
+  ('register_test_attempt', $$public.register_test_attempt('k', 1, 10, 't')$$),
+  ('test_duration_stats', $$public.test_duration_stats('k', null)$$),
+  ('find_user_id_by_email', $$public.find_user_id_by_email('secchk_bob@example.test')$$),
+  ('grant_supporter_freezes', $$public.grant_supporter_freezes()$$),
+  ('apply_retention', $$public.apply_retention()$$)
+) as f(fn, call)
+cross join (values ('anon'), ('authenticated')) as roles(r);
+
+-- Client RPCs are not callable anonymously.
+select pg_temp.chk('exec get_my_profile', 'anon', null, 'select * from public.get_my_profile()', 'denied');
+select pg_temp.chk('exec join_group_by_code', 'anon', null, $$select public.join_group_by_code('SECCHK02')$$, 'denied');
+
+-- Generic: no SECURITY DEFINER function in public is executable by anon, and
+-- authenticated only has the client allow-list.
+select pg_temp.assert('generic: anon executes no SECURITY DEFINER fn in public',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'EXECUTE')),
+  coalesce((select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'EXECUTE')), ''));
+select pg_temp.assert('generic: authenticated executes only allow-listed SECURITY DEFINER fns',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                and p.proname not in ('get_my_profile', 'join_group_by_code', 'respond_group_join_request',
+                                      'group_invite_code', 'group_integrity_report', 'equip_loadout')),
+  coalesce((select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+              and p.proname not in ('get_my_profile', 'join_group_by_code', 'respond_group_join_request',
+                                    'group_invite_code', 'group_integrity_report', 'equip_loadout')), ''));
+select pg_temp.assert('generic: every public/private function pins search_path',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname in ('public', 'private')
+                and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+                and not exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) c where c like 'search_path=%')),
+  coalesce((select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname in ('public', 'private')
+              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+              and not exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) c where c like 'search_path=%')), ''));
+select pg_temp.assert('generic: anon has no INSERT/UPDATE/DELETE on any public table',
+  not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = 'public' and c.relkind in ('r', 'v', 'p')
+                and (has_table_privilege('anon', c.oid, 'INSERT') or has_table_privilege('anon', c.oid, 'UPDATE')
+                     or has_table_privilege('anon', c.oid, 'DELETE') or has_any_column_privilege('anon', c.oid, 'INSERT')
+                     or has_any_column_privilege('anon', c.oid, 'UPDATE'))));
+select pg_temp.assert('generic: RLS enabled on every public table',
+  not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity),
+  coalesce((select string_agg(c.relname, ',') from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity), ''));
+select pg_temp.assert('generic: authenticated writes only on allow-listed tables',
+  not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = 'public' and c.relkind in ('r', 'v', 'p')
+                and c.relname not in ('profiles', 'notifications', 'friends', 'groups', 'group_members', 'profile_loadout')
+                and (has_table_privilege('authenticated', c.oid, 'INSERT') or has_table_privilege('authenticated', c.oid, 'UPDATE')
+                     or has_table_privilege('authenticated', c.oid, 'DELETE') or has_any_column_privilege('authenticated', c.oid, 'INSERT')
+                     or has_any_column_privilege('authenticated', c.oid, 'UPDATE'))));
+
+-- ---------------------------------------------------------------------------
+-- Profiles
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('update own profiles.' || col, 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  format('update profiles set %I = %s where id = %L', col, val, '00000000-0000-4000-a000-00000000000a'), 'denied')
+from (values ('is_admin', 'true'), ('coin_balance', '999999'), ('total_xp', '999999'), ('is_banned', 'false'),
+             ('shadow_banned', 'false'), ('current_rank', $$'x'$$), ('tests_completed', '999'),
+             ('username', $$'hijack'$$), ('streak_freezes', '99'), ('supporter_until', 'now() + interval ''1 year''')) as v(col, val);
+select pg_temp.chk('update profiles.is_admin', 'anon', null,
+  $$update profiles set is_admin = true$$, 'denied');
+select pg_temp.chk('update own bio', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set bio = 'secchk bio', updated_at = now() where id = '00000000-0000-4000-a000-00000000000a'$$, 'rows');
+select pg_temp.chk('update other user bio', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set bio = 'pwned' where id = '00000000-0000-4000-a000-00000000000b'$$, 'no_rows');
+select pg_temp.chk('insert profile', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$insert into profiles (id, username) values ('00000000-0000-4000-a000-00000000000a', 'dupe_x')$$, 'denied');
+select pg_temp.chk('read profiles.coin_balance', 'anon', null, $$select coin_balance from profiles$$, 'denied');
+select pg_temp.chk('read profiles.is_admin', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select is_admin from profiles where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied');
+select pg_temp.chk('read public profile columns', 'anon', null,
+  $$select id, username, total_xp, current_rank from profiles where username = 'secchk_bob'$$, 'rows');
+select pg_temp.chk('get_my_profile returns own private row', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select coin_balance, is_admin from public.get_my_profile() where coin_balance = 50$$, 'rows');
+
+-- ---------------------------------------------------------------------------
+-- Sessions / progress / economy tables: no client writes, no private columns
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('read test_sessions.fingerprint', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  $$select fingerprint from test_sessions$$, 'denied')
+from (values ('anon'), ('authenticated')) as roles(r);
+select pg_temp.chk('read test_sessions.integrity', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select integrity from test_sessions$$, 'denied');
+select pg_temp.chk('read public session columns', 'anon', null,
+  $$select id, score, score_percent from test_sessions where id = '00000000-0000-4000-b000-000000000001'$$, 'rows');
+
+select pg_temp.chk('insert ' || t, 'authenticated', '00000000-0000-4000-a000-00000000000a', s, 'denied')
+from (values
+  ('test_sessions', $$insert into test_sessions (user_id, source_site, score, total_questions, score_percent, time_spent_seconds, xp_earned) values ('00000000-0000-4000-a000-00000000000a', 'x', 10, 10, 100, 60, 5000)$$),
+  ('user_cosmetics', $$insert into user_cosmetics (user_id, cosmetic_id) values ('00000000-0000-4000-a000-00000000000a', (select min(id) from cosmetics))$$),
+  ('duels', $$insert into duels (challenger_id, opponent_id, coin_reward) values ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b', 100)$$),
+  ('purchases', $$insert into purchases (user_id, kind, ref_id, price_uah, coin_amount, status, liqpay_order_id) values ('00000000-0000-4000-a000-00000000000a', 'backpack', 1, 1, 100000, 'paid', 'secchk')$$),
+  ('daily_challenge_completions', $$insert into daily_challenge_completions (challenge_id, user_id, session_id, score_percent, xp_earned) values ((select min(id::text)::uuid from daily_challenges), '00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-b000-000000000001', 100, 1000)$$),
+  ('user_quest_progress', $$insert into user_quest_progress (user_id, quest_id, progress, goal, period_start) values ('00000000-0000-4000-a000-00000000000a', (select min(id) from quests), 99, 1, current_date)$$),
+  ('xp_events', $$insert into xp_events (user_id, amount, reason) values ('00000000-0000-4000-a000-00000000000a', 1000, 'test_complete')$$),
+  ('coin_events', $$insert into coin_events (user_id, amount, reason) values ('00000000-0000-4000-a000-00000000000a', 1000, 'purchase')$$),
+  ('user_badges', $$insert into user_badges (user_id, badge_id) values ('00000000-0000-4000-a000-00000000000a', (select min(id) from badge_definitions))$$),
+  ('notifications', $$insert into notifications (user_id, type, title) values ('00000000-0000-4000-a000-00000000000b', 'x', 'spam')$$),
+  ('group_members (join private group directly)', $$insert into group_members (group_id, user_id, role) values ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-a000-00000000000a', 'member')$$),
+  ('group_join_requests', $$insert into group_join_requests (group_id, user_id, status) values ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-a000-00000000000a', 'accepted')$$),
+  ('friends as accepted', $$insert into friends (requester_id, addressee_id, status) values ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b', 'accepted')$$),
+  ('user_sanctions', $$insert into user_sanctions (user_id, kind, reason) values ('00000000-0000-4000-a000-00000000000b', 'cheating', 'x')$$),
+  ('promo_codes', $$insert into promo_codes (code, reward) values ('SECCHKFREE', '{"coins": 100000}')$$)
+) as v(t, s);
+select pg_temp.chk('insert test_sessions', 'anon', null,
+  $$insert into test_sessions (user_id, source_site, score, total_questions, score_percent, time_spent_seconds) values ('00000000-0000-4000-a000-00000000000a', 'x', 10, 10, 100, 60)$$, 'denied');
+
+select pg_temp.chk('update duels', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update duels set coin_reward = 100000$$, 'denied');
+select pg_temp.chk('update user_quest_progress', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update user_quest_progress set is_completed = true$$, 'denied');
+select pg_temp.chk('update notifications.title', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update notifications set title = 'x' where user_id = '00000000-0000-4000-a000-00000000000a'$$, 'denied');
+select pg_temp.chk('mark own notification read', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update notifications set is_read = true where user_id = '00000000-0000-4000-a000-00000000000a' and is_read = false$$, 'rows');
+select pg_temp.chk('update groups.member_count', 'authenticated', '00000000-0000-4000-a000-00000000000b',
+  $$update groups set member_count = 9999 where id = '00000000-0000-4000-c000-000000000002'$$, 'denied');
+
+-- ---------------------------------------------------------------------------
+-- Loadout: only owned items in the right slot
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('equip unowned cosmetic via table upsert', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$insert into profile_loadout (user_id, name_color_id) values ('00000000-0000-4000-a000-00000000000a', (select id from cosmetics where type = 'name_color' order by id limit 1))
+    on conflict (user_id) do update set name_color_id = excluded.name_color_id$$, 'denied');
+select pg_temp.chk('equip unowned cosmetic via equip_loadout', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select public.equip_loadout(null, null, (select id from cosmetics where type = 'name_color' order by id limit 1), null)$$, 'denied');
+insert into user_cosmetics (user_id, cosmetic_id, source)
+select '00000000-0000-4000-a000-00000000000a', id, 'reward' from cosmetics where type = 'name_color' order by id limit 1;
+select pg_temp.chk('equip owned cosmetic via equip_loadout', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select public.equip_loadout(null, null, (select id from cosmetics where type = 'name_color' order by id limit 1), null)$$, 'rows');
+select pg_temp.chk('equip owned cosmetic in wrong slot', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select public.equip_loadout((select id from cosmetics where type = 'name_color' order by id limit 1), null, null, null)$$, 'denied', array['23514']);
+select pg_temp.chk('equip owned cosmetic via table upsert', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$insert into profile_loadout (user_id, name_color_id, updated_at) values ('00000000-0000-4000-a000-00000000000a', (select id from cosmetics where type = 'name_color' order by id limit 1), now())
+    on conflict (user_id) do update set user_id = excluded.user_id, name_color_id = excluded.name_color_id, updated_at = excluded.updated_at$$, 'rows');
+
+-- ---------------------------------------------------------------------------
+-- Groups
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('see private group', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select id from groups where id = '00000000-0000-4000-c000-000000000001'$$, 'no_rows');
+select pg_temp.chk('see private group members', 'anon', null,
+  $$select user_id from group_members where group_id = '00000000-0000-4000-c000-000000000001'$$, 'no_rows');
+select pg_temp.chk('see public group', 'anon', null,
+  $$select id from groups where id = '00000000-0000-4000-c000-000000000002'$$, 'rows');
+select pg_temp.chk('join approval group -> pending request only', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select 1 where public.join_group_by_code('SECCHK01')->>'status' = 'pending'$$, 'rows');
+select pg_temp.assert('approval join did not create membership',
+  not exists (select 1 from group_members where group_id = '00000000-0000-4000-c000-000000000001' and user_id = '00000000-0000-4000-a000-00000000000a'));
+select pg_temp.chk('non-owner cannot accept own join request', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select 1 where public.respond_group_join_request((select id from group_join_requests where user_id = '00000000-0000-4000-a000-00000000000a' limit 1), 'accept')->>'status' = 'accepted'$$, 'no_rows');
+select pg_temp.chk('owner accepts join request', 'authenticated', '00000000-0000-4000-a000-00000000000b',
+  $$select 1 where public.respond_group_join_request((select id from group_join_requests where user_id = '00000000-0000-4000-a000-00000000000a' limit 1), 'accept')->>'status' = 'accepted'$$, 'rows');
+select pg_temp.chk('join open group by code', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select 1 where public.join_group_by_code('SECCHK02')->>'status' = 'joined'$$, 'rows');
+select pg_temp.chk('member reads invite code', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select 1 where public.group_invite_code('00000000-0000-4000-c000-000000000002') = 'SECCHK02'$$, 'rows');
+select pg_temp.chk('non-owner integrity report', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select * from public.group_integrity_report('00000000-0000-4000-c000-000000000002')$$, 'denied');
+select pg_temp.chk('owner integrity report', 'authenticated', '00000000-0000-4000-a000-00000000000b',
+  $$select * from public.group_integrity_report('00000000-0000-4000-c000-000000000002')$$, 'rows');
+select pg_temp.chk('leave group', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$delete from group_members where group_id = '00000000-0000-4000-c000-000000000002' and user_id = '00000000-0000-4000-a000-00000000000a'$$, 'rows');
+select pg_temp.assert('member_count synced after leave',
+  (select member_count from groups where id = '00000000-0000-4000-c000-000000000002') = 1);
+
+-- ---------------------------------------------------------------------------
+-- Leaderboards / shadow ban
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('read leaderboard_global', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  $$select * from leaderboard_global where username in ('secchk_alice', 'secchk_bob')$$, 'rows')
+from (values ('anon'), ('authenticated')) as roles(r);
+select pg_temp.chk('read leaderboard_by_subject / period', 'anon', null,
+  $$select 1 from leaderboard_by_subject, leaderboard_period limit 1$$, 'ok');
+update profiles set shadow_banned = true where id = '00000000-0000-4000-a000-00000000000b';
+select pg_temp.chk('shadow-banned user hidden from leaderboard', 'anon', null,
+  $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'no_rows');
+select pg_temp.chk('shadow-banned sessions hidden', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select id from test_sessions where user_id = '00000000-0000-4000-a000-00000000000b'$$, 'no_rows');
+select pg_temp.chk('shadow-banned user sees own sessions', 'authenticated', '00000000-0000-4000-a000-00000000000b',
+  $$select id from test_sessions where user_id = '00000000-0000-4000-a000-00000000000b'$$, 'rows');
+update profiles set shadow_banned = false, is_banned = true where id = '00000000-0000-4000-a000-00000000000b';
+select pg_temp.chk('banned user hidden from leaderboard', 'anon', null,
+  $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'no_rows');
+
+-- ---------------------------------------------------------------------------
+-- Service role still works; hardened functions behave
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('service_role award_xp', 'service_role', null,
+  $$select public.award_xp('00000000-0000-4000-a000-00000000000a', 50, 'test_complete', null)$$, 'ok');
+select pg_temp.chk('award_xp rejects unknown reason', 'service_role', null,
+  $$select public.award_xp('00000000-0000-4000-a000-00000000000a', 50, 'free_xp', null)$$, 'denied', array['22023']);
+select pg_temp.chk('award_coins rejects unknown reason', 'service_role', null,
+  $$select public.award_coins('00000000-0000-4000-a000-00000000000a', 50, 'free_coins', null)$$, 'denied', array['22023']);
+select pg_temp.assert('award_coins duel_reward capped at 500',
+  public.award_coins('00000000-0000-4000-a000-00000000000a', 100000, 'duel_reward', null) = 500);
+select pg_temp.assert('banned user earns no xp',
+  public.award_xp('00000000-0000-4000-a000-00000000000b', 50, 'test_complete', null) = 0);
+
+-- ---------------------------------------------------------------------------
+-- Report
+-- ---------------------------------------------------------------------------
+\echo
+select status || '  ' || label || case when status = 'FAIL' then '  [' || detail || ']' else '' end as result
+from secchk_results order by id;
+
+select count(*) filter (where status = 'PASS') as passed, count(*) filter (where status = 'FAIL') as failed
+from secchk_results;
+
+do $$
+declare n integer;
+begin
+  select count(*) into n from secchk_results where status = 'FAIL';
+  if n > 0 then
+    raise exception 'db-security-check: % check(s) FAILED', n;
+  end if;
+end $$;
+
+rollback;

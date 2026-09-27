@@ -9,9 +9,10 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
-    "build:extension": "turbo run build --filter=@nmt-arena/extension",
     "build:web": "turbo run build --filter=@nmt-arena/web",
+    "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules apps/web/.next .turbo apps/*/.turbo packages/*/.turbo coverage *.tsbuildinfo packages/*/*.tsbuildinfo",
     "lint": "turbo run lint",
+    "release:check": "pnpm typecheck && pnpm test && pnpm build:web",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "db:migrate": "supabase db push",
@@ -21,6 +22,14 @@
     "@types/node": "^20.14.15",
     "turbo": "^2.0.14",
     "typescript": "^5.5.4",
-    "vitest": "^2.0.5"
+    "vitest": "^3.2.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "@supabase/supabase-js": "2.106.2",
+      "esbuild": "0.25.0",
+      "postcss": "8.5.15",
+      "vite@<6.4.2": "6.4.2"
+    }
   }
 }

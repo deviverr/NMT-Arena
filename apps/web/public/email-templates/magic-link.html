@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Посилання для входу</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f7f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Увійди в НМТ Арену одним кліком.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f7f3;padding:32px 12px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:24px;border:1px solid #d7eadd;">
+<tr><td align="center" style="padding:32px 32px 8px;">
+<img src="{{ .SiteURL }}/favicon-96x96.png" width="64" height="64" alt="НМТ Арена" style="display:block;border:0;border-radius:16px;">
+<div style="margin-top:12px;font-size:20px;font-weight:800;color:#166534;">НМТ Арена</div>
+</td></tr>
+<tr><td style="padding:16px 32px 8px;">
+<h1 style="margin:0 0 12px;font-size:24px;line-height:1.3;font-weight:800;color:#0f172a;">Посилання для входу</h1>
+<p style="margin:0 0 12px;font-size:16px;line-height:1.6;color:#334155;">Натисни кнопку, щоб увійти в НМТ Арену як <b>{{ .Email }}</b>.</p><table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;"><tr><td style="border-radius:16px;background:#15803d;">
+<a href="{{ .SiteURL }}/callback?token_hash={{ .TokenHash }}&type=magiclink" style="display:inline-block;padding:14px 28px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:16px;">Увійти</a>
+</td></tr></table>
+<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#64748b;">Кнопка не працює? Скопіюй це посилання в браузер:<br><a href="{{ .SiteURL }}/callback?token_hash={{ .TokenHash }}&type=magiclink" style="color:#166534;word-break:break-all;">{{ .SiteURL }}/callback?token_hash={{ .TokenHash }}&type=magiclink</a></p><p style="margin:0 0 12px;font-size:16px;line-height:1.6;color:#334155;">Посилання одноразове і діє 1 годину.</p>
+</td></tr>
+<tr><td style="padding:16px 32px 32px;font-size:12px;line-height:1.6;color:#64748b;border-top:1px solid #e2efe6;">
+Ти отримав цей лист, бо хтось вказав цю адресу на <a href="{{ .SiteURL }}" style="color:#166534;">nmt-arena.fun</a>. Якщо це був не ти - просто проігноруй його, нічого не зміниться.<br>
+Питання? Пиши на <a href="mailto:support@nmt-arena.fun" style="color:#166534;">support@nmt-arena.fun</a>.
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

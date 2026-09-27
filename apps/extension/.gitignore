@@ -1,0 +1,10 @@
+.output/
+.wxt/
+release/
+web-ext-artifacts/
+.env*.local
+# Xcode build products / user state
+safari/**/build/
+safari/**/DerivedData/
+safari/**/xcuserdata/
+safari/**/*.xcworkspace/xcuserdata/

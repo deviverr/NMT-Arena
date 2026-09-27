@@ -1,19 +1,84 @@
-export default function GroupsPage() {
+import Link from "next/link";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { CreateGroupForm, JoinGroupForm } from "@/components/groups/GroupForms";
+
+export const dynamic = "force-dynamic";
+
+const groupTypeLabels: Record<string, string> = {
+  general: "Команда друзів",
+  school_class: "Шкільний клас",
+  study_group: "Навчальна група"
+};
+
+export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
+  const params = await searchParams;
+  const supabase = createServerSupabase();
+  const { data: auth } = await supabase.auth.getUser();
+
+  let myGroups: { id: string; name: string; group_type: string | null; member_count: number | null; invite_code: string }[] = [];
+  const { data: publicGroups } = await supabase
+    .from("groups")
+    .select("id, name, group_type, member_count, privacy")
+    .eq("privacy", "public")
+    .order("member_count", { ascending: false })
+    .limit(12);
+
+  if (auth.user) {
+    const { data: memberships } = await supabase
+      .from("group_members")
+      .select("group_id, groups(id, name, group_type, member_count, invite_code)")
+      .eq("user_id", auth.user.id);
+    myGroups = (memberships ?? [])
+      .map((m) => (m as unknown as { groups: typeof myGroups[number] | null }).groups)
+      .filter((g): g is typeof myGroups[number] => Boolean(g));
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
-      <div>
-        <h1 className="text-4xl font-black">Групи</h1>
-        <p className="mt-2 text-slate-600 dark:text-arena-100/80">Класи, школи та навчальні команди можуть мати власні рейтинги.</p>
+      <div className="arena-card bg-gradient-to-br from-card via-arena-50 to-sky-50 dark:via-[#13251b] dark:to-[#101a24]">
+        <h1 className="text-3xl font-black sm:text-4xl">Групи</h1>
+        <p className="mt-2 max-w-2xl text-muted">Класи, школи та навчальні команди можуть мати власні рейтинги, приватні запрошення та вступ через підтвердження.</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {["Шкільний клас", "Навчальна група", "Команда друзів"].map((name) => (
-          <div key={name} className="arena-card">
-            <h2 className="text-2xl font-black">{name}</h2>
-            <p className="mt-2 text-slate-600 dark:text-arena-100/80">Створи групу, поділись кодом запрошення і змагайся у своєму колі.</p>
-            <button type="button" className="arena-button mt-5">Створити</button>
+
+      {!auth.user ? (
+        <div className="arena-card">
+          <p className="text-muted">Увійди, щоб створювати групи та приєднуватися до них.</p>
+          <Link className="arena-button mt-4" href="/login">Увійти</Link>
+        </div>
+      ) : (
+        <>
+          {myGroups.length > 0 && (
+            <section className="grid gap-4 md:grid-cols-3">
+              {myGroups.map((group) => (
+                <Link key={group.id} href={`/groups/${group.id}`} className="arena-card transition hover:scale-[1.01]">
+                  <div className="text-sm font-extrabold uppercase tracking-wide text-accent">{groupTypeLabels[group.group_type ?? "general"]}</div>
+                  <h2 className="mt-1 text-2xl font-black">{group.name}</h2>
+                  <p className="mt-2 text-muted">{group.member_count ?? 1} учасник(ів)</p>
+                </Link>
+              ))}
+            </section>
+          )}
+          <section className="grid gap-4 md:grid-cols-2">
+            <CreateGroupForm />
+            <JoinGroupForm initialCode={params.code ?? ""} />
+          </section>
+        </>
+      )}
+
+      {(publicGroups ?? []).length > 0 && (
+        <section className="arena-card">
+          <h2 className="text-2xl font-black">Публічні групи</h2>
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            {(publicGroups ?? []).map((group) => (
+              <Link key={group.id} href={`/groups/${group.id}`} className="rounded-2xl bg-arena-50 p-4 transition hover:-translate-y-1 hover:shadow-soft dark:bg-arena-950">
+                <p className="text-xs font-black uppercase text-accent">{groupTypeLabels[group.group_type ?? "general"]}</p>
+                <h3 className="mt-1 text-xl font-black">{group.name}</h3>
+                <p className="mt-2 text-sm text-subtle">{group.member_count ?? 1} учасник(ів)</p>
+              </Link>
+            ))}
           </div>
-        ))}
-      </div>
+        </section>
+      )}
     </div>
   );
 }
