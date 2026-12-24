@@ -1,4 +1,4 @@
-# NMT Arena extension — store submission guide (v1.1.1)
+# NMT Arena extension — store submission guide (v1.2.0)
 
 v1.1.0 = the beta (Chrome-only, v1.0) UX — popup tabs, гривеньки, inventory, theme, badges, HUD, «Бета» badge —
 rebuilt on the cross-browser WXT codebase with server-issued attempts and fair-play signals.
@@ -116,7 +116,7 @@ Website: https://nmt-arena.fun · Privacy policy: https://nmt-arena.fun/privacy-
 **Permission justifications**
 | Permission | Justification |
 |---|---|
-| `storage` | Stores the user's NMT Arena sign-in tokens, cached profile (XP, rank) and the last session result locally. |
+| `storage` | Stores the user's NMT Arena sign-in tokens, cached profile (XP, rank), the last session result and results not sent yet (kept up to 6 hours) locally. |
 | `tabs` (optional, off by default) | Only in user-enabled "fair-play mode": during an active test the background checks the URLs of open/active tabs against a fixed list of AI-service hostnames (e.g. chatgpt.com) to count switches to AI tabs. Page content is never read; only the matching service id (e.g. "chatgpt") and durations are sent. |
 | Host `https://zno.osvita.ua/*` | Content scripts: show the in-page panel (timer, XP, гривеньки, fair-play indicator), detect test start/finish, read the score from the result, count focus/paste events. A tiny MAIN-world script (`content-scripts/zno-xhr.js`) observes only the site's own "finish test" POST to `/users/znotest/` and hands the response to the isolated content script, which parses it with the same strict parser as the page DOM. No question content leaves the browser. |
 | Host `https://nmt-arena.fun/*` | Content script on our own site exchanges the site's login session for extension tokens (same-origin request) and the background calls our API. |

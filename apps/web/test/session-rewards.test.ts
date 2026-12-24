@@ -57,6 +57,12 @@ describe("parallel attempts", () => {
   it("two results delivered late, after an outage, both count", () => {
     expect(fitsInTime({ startedAt: at(25), now: at(59), minSeconds: 600, others: [{ startedAt: at(0), minSeconds: 600 }] })).toBe(true);
   });
+  it("tests done one after another count even when the attempts touch", () => {
+    // Two topic tests, ~310 s each; the second opened one second before the first was stored.
+    const t0 = Date.UTC(2026, 11, 24, 10, 0);
+    const first = { startedAt: new Date(t0), minSeconds: 300 };
+    expect(fitsInTime({ startedAt: new Date(t0 + 309_000), now: new Date(t0 + 619_000), minSeconds: 300, others: [first] })).toBe(true);
+  });
   it("voids without a sanction", () => {
     const clean = { score: 100, status: "clean" as const, multiplier: 1, sanction: false, review: false, reasons: [] };
     const { verdict } = finalizeVerdict(clean, { questionCountMismatch: false, questionCountVerified: false, statisticalOutlier: false, overlapping: true });

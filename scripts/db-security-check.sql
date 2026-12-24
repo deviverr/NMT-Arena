@@ -345,6 +345,24 @@ select pg_temp.chk('create a group', 'authenticated', '00000000-0000-4000-a000-0
 select pg_temp.chk('oversized group name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
   $$insert into groups (name, owner_id) values (repeat('x', 61), '00000000-0000-4000-a000-00000000000a')$$, 'denied', array['22001']);
 
+select pg_temp.chk('group picture', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$insert into groups (name, owner_id, avatar_url) values ('secchk pic', '00000000-0000-4000-a000-00000000000a', null)$$, 'denied');
+select pg_temp.chk('mass group creation', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$insert into groups (name, owner_id) select 'secchk ' || i, '00000000-0000-4000-a000-00000000000a' from generate_series(1, 50) i$$, 'denied', array['54000']);
+select pg_temp.chk('blank display name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set display_name = '   ' where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22023']);
+select pg_temp.chk('right-to-left override in the name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set display_name = U&'abc\202Exyz' where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22023']);
+select pg_temp.chk('normal display name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set display_name = 'Олена Їжак-О''Коннор 💚' where id = '00000000-0000-4000-a000-00000000000a'$$, 'rows');
+select pg_temp.chk('read test_sessions.' || col, 'authenticated', '00000000-0000-4000-a000-00000000000a', format('select %I from test_sessions', col), 'denied')
+from (values ('is_flagged'), ('review_status'), ('integrity_score')) as v(col);
+insert into user_sanctions (user_id, kind, reason) values ('00000000-0000-4000-a000-00000000000a', 'shadow_ban', 'secret note');
+update profiles set shadow_banned = true where id = '00000000-0000-4000-a000-00000000000a';
+select pg_temp.chk('see own shadow ban', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$select 1 from user_sanctions where kind = 'shadow_ban'$$, 'no_rows');
+select pg_temp.chk('see own shadow ban flag', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$select 1 from get_my_profile() where shadow_banned$$, 'no_rows');
+update profiles set shadow_banned = false where id = '00000000-0000-4000-a000-00000000000a';
+
 -- An old row with a long text must still get XP.
 alter table profiles disable trigger profile_text_guard_trg;
 update profiles set bio = repeat('x', 900) where id = '00000000-0000-4000-a000-00000000000a';
@@ -376,14 +394,26 @@ select pg_temp.assert('three agreeing users set them',
 update profiles set is_banned = false where id = '00000000-0000-4000-a000-00000000000b';
 insert into purchases (user_id, kind, ref_id, price_uah, coin_amount, status, liqpay_order_id)
 values ('00000000-0000-4000-a000-00000000000b', 'backpack', 1, 10, 1000, 'pending', 'secchk-refund');
-select pg_temp.assert('unpaid order is not refundable', public.refund_purchase('secchk-refund') = 'not_paid');
 select pg_temp.assert('order granted', public.complete_purchase('secchk-refund') = 'granted');
 update profiles set coin_balance = 400 where id = '00000000-0000-4000-a000-00000000000b';
 select pg_temp.assert('order refunded', public.refund_purchase('secchk-refund') = 'refunded');
 select pg_temp.assert('refund takes back what is left', (select coin_balance = 0 from profiles where id = '00000000-0000-4000-a000-00000000000b'));
+insert into purchases (user_id, kind, ref_id, price_uah, coin_amount, status, liqpay_order_id)
+values ('00000000-0000-4000-a000-00000000000b', 'backpack', 1, 10, 1000, 'pending', 'secchk-early');
+select pg_temp.assert('a refund before the grant closes the order',
+  public.refund_purchase('secchk-early') = 'refunded' and public.complete_purchase('secchk-early') = 'already_done');
 select pg_temp.assert('second refund and late grant do nothing',
   public.refund_purchase('secchk-refund') = 'already_done' and public.complete_purchase('secchk-refund') = 'already_done'
   and (select coin_balance = 0 from profiles where id = '00000000-0000-4000-a000-00000000000b'));
+
+insert into purchases (user_id, kind, ref_id, price_uah, status, liqpay_order_id)
+select '00000000-0000-4000-a000-00000000000b', 'cosmetic', (select max(id) from cosmetics), 10, 'pending', 'secchk-c' || i from generate_series(1, 2) i;
+select public.complete_purchase('secchk-c1'), public.complete_purchase('secchk-c2'), public.refund_purchase('secchk-c2');
+select pg_temp.assert('refund of a duplicate payment keeps the item',
+  exists (select 1 from user_cosmetics where user_id = '00000000-0000-4000-a000-00000000000b' and cosmetic_id = (select max(id) from cosmetics)));
+select public.refund_purchase('secchk-c1');
+select pg_temp.assert('refund of the last payment removes it',
+  not exists (select 1 from user_cosmetics where user_id = '00000000-0000-4000-a000-00000000000b' and cosmetic_id = (select max(id) from cosmetics)));
 
 -- Housekeeping
 update profiles set current_streak = 9, streak_freezes = 0, last_active_date = kyiv_today() - 2 where id = '00000000-0000-4000-a000-00000000000a';

@@ -16,7 +16,7 @@ type Prefs = { email_notifications: boolean; show_socials: boolean };
 
 export default function SettingsScreen() {
   const c = useColors();
-  const { me, signOut } = useAuth();
+  const { me, session, signOut } = useAuth();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -104,7 +104,7 @@ export default function SettingsScreen() {
           <Button title="Умови" variant="ghost" small onPress={() => openSitePage("/terms", "Умови")} />
         </Row>
       </Card>
-      {purchasesAvailable() ? (
+      {session && purchasesAvailable() ? (
         <Card>
           <CardTitle icon="card">Покупки</CardTitle>
           <Button
@@ -113,7 +113,7 @@ export default function SettingsScreen() {
             busy={busy === "restore"}
             onPress={() => {
               setBusy("restore");
-              void restorePurchases().then((ok) => {
+              void restorePurchases(session.user.id).then((ok) => {
                 setBusy(null);
                 setMessage({ text: ok ? "Покупки синхронізовано" : "Не вдалося відновити покупки", ok });
               });

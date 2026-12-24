@@ -110,14 +110,14 @@ export default function ShopScreen() {
 
   // Real-money items go through Apple / Google; the server grants them from the store webhook.
   const buyWithStore = (product: PurchasesStoreProduct | undefined, key: string, what: string) => {
-    if (requireLogin()) return;
+    if (requireLogin() || !userId) return;
     if (!product) {
       setProblem("Покупка в застосунку поки недоступна. Спробуй пізніше.");
       return;
     }
     void run(key, async () => {
       const before = me?.coin_balance ?? 0;
-      const outcome = await buyStoreProduct(product);
+      const outcome = await buyStoreProduct(product, userId);
       if (!outcome.ok) {
         if (outcome.cancelled) return null;
         throw new Error(outcome.message);
@@ -188,7 +188,7 @@ export default function ShopScreen() {
                 title="Відновити покупки"
                 variant="ghost"
                 small
-                onPress={() => void run("restore", async () => ((await restorePurchases()) ? "Покупки синхронізовано" : "Не вдалося відновити покупки"))}
+                onPress={() => void run("restore", async () => ((await restorePurchases(session.user.id)) ? "Покупки синхронізовано" : "Не вдалося відновити покупки"))}
               />
             ) : null}
           </>

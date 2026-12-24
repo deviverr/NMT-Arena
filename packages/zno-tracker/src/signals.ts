@@ -141,9 +141,21 @@ export class SignalTracker {
   private readonly onChange = (event: Event) => {
     const question = questionIndexOf(event.target);
     if (question === null) return;
+    if (this.answers.length === 0) this.restartAway();
     if (this.answers.length < MAX_EVENTS) this.answers.push({ at: Math.round(this.elapsedMs), question });
     this.onEvent("answer", question);
   };
+
+  /** The test begins with the first answer: time the page spent in the background before it doesn't count. */
+  private restartAway() {
+    const now = this.now();
+    this.hiddenMs = this.blurMs = 0;
+    // Still away right now: that span counts from this moment.
+    this.hiddenCount = this.hiddenSince === null ? 0 : 1;
+    this.blurCount = this.blurSince === null ? 0 : 1;
+    if (this.hiddenSince !== null) this.hiddenSince = now;
+    if (this.blurSince !== null) this.blurSince = now;
+  }
 
   private scheduleScan() {
     if (this.markerScheduled) return;

@@ -36,6 +36,12 @@ export function openTrainer(url: string) {
   router.push({ pathname: "/trainer", params: { url } });
 }
 
+/** The home tab, closing any modals above it. */
+export function goHome() {
+  if (router.canDismiss()) router.dismissTo("/");
+  else router.replace("/");
+}
+
 /** Back when there is history (screens can be opened straight from a link or a notification). */
 export function goBack(fallback: Href = "/") {
   if (router.canGoBack()) router.back();

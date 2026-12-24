@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { sessionSubmissionSchema } from "@nmt-arena/shared";
 import { TRACKER_PAGE_JS, TRACKER_XHR_JS } from "../src/trainer/generated/bundles";
 import { isTrainerUrl, parsePageMessage, type PageMessage } from "../src/trainer/protocol";
-import { awayEnd, awayStart, emptyAway, mergeAppSignals } from "../src/trainer/signals";
+import { awayEnd, awayRestart, awayStart, emptyAway, mergeAppSignals } from "../src/trainer/signals";
 
 // Real zno.osvita.ua markup, shared with the extension's detector tests.
 const fixture = (name: string) => readFileSync(join(__dirname, "../../extension/src/content/__fixtures__", name), "utf8");
@@ -102,5 +102,12 @@ describe("app background signals", () => {
     const merged = mergeAppSignals({ hidden_count: 1, hidden_ms: 2500, blur_count: 0, blur_ms: 0, paste_count: 0, copy_count: 0, answer_events: [], ai_extension_markers: [] }, away, 12_000);
     expect(merged.hidden_count).toBe(2);
     expect(merged.hidden_ms).toBe(5000);
+  });
+
+  it("restarts at the first answer, still counting if the app is in the background", () => {
+    const closed = awayEnd(awayStart(emptyAway(), 1000), 600_000);
+    expect(awayRestart(closed, 700_000)).toEqual(emptyAway());
+    const open = awayRestart(awayStart(closed, 650_000), 700_000);
+    expect(awayEnd(open, 703_000)).toEqual({ count: 1, ms: 3000, since: null });
   });
 });

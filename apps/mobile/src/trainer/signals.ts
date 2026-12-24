@@ -18,6 +18,11 @@ export function awayEnd(state: AppAway, now: number): AppAway {
   return state.since === null ? state : { count: state.count, ms: state.ms + Math.max(0, now - state.since), since: null };
 }
 
+/** Forgets time away so far; if the app is in the background right now, counting goes on from `now`. */
+export function awayRestart(state: AppAway, now: number): AppAway {
+  return state.since === null ? emptyAway() : awayStart(emptyAway(), now);
+}
+
 const MAX_MS = 24 * 3600_000;
 
 export function mergeAppSignals(page: ContentSignals, away: AppAway, now: number): ContentSignals {

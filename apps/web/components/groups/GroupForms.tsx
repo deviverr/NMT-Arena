@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { defaultGroupPrivacy } from "@nmt-arena/shared";
 
 async function postJson(url: string, body: unknown) {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -48,7 +49,10 @@ export function CreateGroupForm() {
       <select
         className="min-h-11 w-full rounded-2xl border border-line-strong bg-card px-4"
         value={groupType}
-        onChange={(e) => setGroupType(e.target.value)}
+        onChange={(e) => {
+          setGroupType(e.target.value);
+          setPrivacy(defaultGroupPrivacy(e.target.value));
+        }}
         aria-label="Тип групи"
       >
         <option value="general">Команда друзів</option>

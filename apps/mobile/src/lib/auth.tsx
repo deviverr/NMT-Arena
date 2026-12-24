@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
 import type { Session } from "@supabase/supabase-js";
 import { TERMS_VERSION } from "@nmt-arena/shared";
+import { flushUnsent, onUnsentSettled } from "@/trainer/unsent";
 import { api } from "./api";
 import { supabase } from "./supabase";
 import { registerForPush, unregisterPush } from "./push";
@@ -83,10 +85,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, [userId, refreshMe]);
 
+  // Test results that couldn't be sent: retry on app start, sign-in and every return to the app.
+  useEffect(() => {
+    if (!userId) return;
+    const unsubscribe = onUnsentSettled((_item, outcome) => {
+      if (outcome.status === "sent") void refreshMe();
+    });
+    void flushUnsent(userId);
+    const sub = AppState.addEventListener("change", (status) => {
+      if (status === "active") void flushUnsent(userId);
+    });
+    return () => {
+      unsubscribe();
+      sub.remove();
+    };
+  }, [userId, refreshMe]);
+
   const signOut = useCallback(async () => {
+    // Before the session goes away: both need the signed-in user. Other devices stay signed in.
     await unregisterPush().catch(() => undefined);
     await purchasesLogOut().catch(() => undefined);
-    await supabase.auth.signOut().catch(() => undefined);
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     setMe(null);
   }, []);
 

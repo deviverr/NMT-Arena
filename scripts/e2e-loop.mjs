@@ -50,7 +50,14 @@ const db = (path, options = {}) =>
 const TERMS_VERSION = readFileSync(new URL("../packages/shared/src/schemas.ts", import.meta.url), "utf8").match(/TERMS_VERSION = "([^"]+)"/)[1];
 const run = Date.now().toString(36);
 const users = [];
-async function signUp(label, data) {
+const consent = (user, username) =>
+  api("/api/profile/consent", {
+    method: "POST",
+    token: user.token,
+    headers: { origin: SITE },
+    body: { terms_version: TERMS_VERSION, birth_year: 2008, parental_consent: false, username }
+  });
+async function signUp(label, { data, accept = true } = {}) {
   const username = `e2e_${label}_${run}`;
   const { status, body } = await http(`${SUPABASE_URL}/auth/v1/signup`, {
     method: "POST",
@@ -60,6 +67,7 @@ async function signUp(label, data) {
   if (status !== 200 || !body?.access_token) throw new Error(`signup failed: ${status} ${JSON.stringify(body)}`);
   const user = { id: body.user.id, username, token: body.access_token };
   users.push(user);
+  if (accept) await consent(user);
   return user;
 }
 
@@ -91,7 +99,10 @@ const submit = (user, attemptId, over = {}) =>
 const profile = async (user) => (await db(`profiles?id=eq.${user.id}&select=total_xp,coin_balance,tests_completed,current_streak`)).body[0];
 
 try {
-  const alice = await signUp("alice");
+  const alice = await signUp("alice", { accept: false });
+  const early = await start(alice);
+  check("nothing is recorded before the rules are accepted", early.status === 403, early);
+  check("rules accepted", (await consent(alice)).status === 200);
   const mallory = await signUp("mallory");
 
   // ---- honest student ----------------------------------------------------------------------
@@ -130,6 +141,25 @@ try {
   );
   const afterResend = await profile(alice);
   check("and changes nothing", JSON.stringify(afterResend) === JSON.stringify(after), afterResend);
+  // ---- server stopped halfway --------------------------------------------------------------------
+  const patch = (path, body) => db(path, { method: "PATCH", body });
+  await patch(`test_attempts?id=eq.${first.body.attempt_id}`, { session_id: null });
+  check("a stored result is found even without the link", (await submit(alice, first.body.attempt_id)).body.already === true);
+  const ivan = await signUp("ivan");
+  const cut = await start(ivan);
+  await patch(`test_attempts?id=eq.${cut.body.attempt_id}`, { started_at: new Date(Date.now() - 20 * 60_000).toISOString(), consumed_at: new Date().toISOString() });
+  check("a result being processed answers 409", (await submit(ivan, cut.body.attempt_id)).status === 409);
+  await patch(`test_attempts?id=eq.${cut.body.attempt_id}`, { consumed_at: new Date(Date.now() - 5 * 60_000).toISOString() });
+  const rescued = await submit(ivan, cut.body.attempt_id);
+  check("an abandoned attempt can be sent again", rescued.status === 200 && rescued.body.xp_earned > 0, rescued);
+  const [stored] = (await db(`test_sessions?attempt_id=eq.${cut.body.attempt_id}&select=id,integrity`)).body;
+  check("the session is marked as fully applied", stored?.integrity?.applied === true, stored);
+  await patch(`test_sessions?id=eq.${stored.id}`, { integrity: { ...stored.integrity, applied: false }, xp_earned: 0 });
+  await db(`xp_events?session_id=eq.${stored.id}`, { method: "DELETE" });
+  const finished = await submit(ivan, cut.body.attempt_id);
+  check("a result stored without XP gets its XP on retry", finished.status === 200 && finished.body.xp_earned > 0, finished);
+  check("and only once", (await submit(ivan, cut.body.attempt_id)).body.new_total_xp === finished.body.new_total_xp);
+
   const repeat = await start(alice);
   await backdate(repeat.body.attempt_id, 20 * 60);
   const [raceA, raceB] = await Promise.all([submit(alice, repeat.body.attempt_id), submit(alice, repeat.body.attempt_id)]);
@@ -179,10 +209,9 @@ try {
   check("the next student gets the full score", fairResult.status === 200, fairResult);
 
   // ---- account without a chosen name ----------------------------------------------------------------
-  const google = await signUp("google", {});
+  const google = await signUp("google", { data: {}, accept: false });
   const auto = (await db(`profiles?id=eq.${google.id}&select=username,display_name`)).body[0];
   check("the e-mail name stays private", /^user_[0-9a-f]{8}$/.test(auto.username) && auto.display_name === auto.username, auto);
-  const consent = (user, username) => api("/api/profile/consent", { method: "POST", token: user.token, headers: { origin: SITE }, body: { terms_version: TERMS_VERSION, birth_year: 2008, parental_consent: false, username } });
   check("a taken name is refused", (await consent(google, alice.username.toUpperCase())).status === 409);
   const chosen = await consent(google, google.username);
   check("a name can be chosen once", chosen.status === 200 && (await db(`profiles?id=eq.${google.id}&select=username`)).body[0].username === google.username, chosen);

@@ -53,7 +53,14 @@ export async function loadStoreProducts(productIds: string[]): Promise<Map<strin
 
 export type PurchaseOutcome = { ok: true } | { ok: false; cancelled: boolean; message: string };
 
-export async function buyStoreProduct(product: PurchasesStoreProduct): Promise<PurchaseOutcome> {
+export async function buyStoreProduct(product: PurchasesStoreProduct, userId: string): Promise<PurchaseOutcome> {
+  try {
+    // The webhook grants items by this id: a purchase on an anonymous id would be lost.
+    if (!ensureConfigured(userId)) throw new Error("purchases unavailable");
+    await Purchases.logIn(userId);
+  } catch {
+    return { ok: false, cancelled: false, message: "Не вдалося прив’язати покупку до твого акаунта, тому гроші не списано. Перевір інтернет і спробуй ще раз." };
+  }
   try {
     await Purchases.purchaseStoreProduct(product);
     return { ok: true };
@@ -65,9 +72,10 @@ export async function buyStoreProduct(product: PurchasesStoreProduct): Promise<P
 }
 
 /** Restore = re-sync past non-consumable purchases so the webhook can re-deliver them. */
-export async function restorePurchases(): Promise<boolean> {
-  if (!ensureConfigured()) return false;
+export async function restorePurchases(userId: string): Promise<boolean> {
+  if (!ensureConfigured(userId)) return false;
   try {
+    await Purchases.logIn(userId);
     await Purchases.restorePurchases();
     return true;
   } catch {

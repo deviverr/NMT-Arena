@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { defaultGroupPrivacy } from "@nmt-arena/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button, Card, CardTitle, Empty, Input, ListItem, Notice, Screen, Segmented, Select, Text } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
@@ -84,7 +85,7 @@ export default function GroupsScreen() {
             ) : (
               <>
                 <Input value={name} onChangeText={setName} placeholder="Назва групи" maxLength={60} />
-                <Select label="Тип" value={type} onChange={setType} options={Object.entries(GROUP_TYPES).map(([value, label]) => ({ value, label }))} />
+                <Select label="Тип" value={type} onChange={(value) => { setType(value); setPrivacy(defaultGroupPrivacy(value)); }} options={Object.entries(GROUP_TYPES).map(([value, label]) => ({ value, label }))} />
                 <Select label="Видимість" value={privacy} onChange={setPrivacy} options={[{ value: "public", label: "Публічна" }, { value: "private", label: "Приватна" }]} />
                 <Select label="Вступ" value={joinMode} onChange={setJoinMode} options={[{ value: "invite_code", label: "За кодом одразу" }, { value: "approval", label: "Через підтвердження" }]} />
                 <Button title="Створити" busy={busy} disabled={name.trim().length < 2} onPress={() => void create()} />

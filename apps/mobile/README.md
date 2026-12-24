@@ -60,7 +60,7 @@ tracker against real zno.osvita.ua pages (`apps/extension/src/content/__fixtures
 | `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` | EAS env | RevenueCat Google public SDK key (`goog_…`) |
 | `EAS_PROJECT_ID` | EAS env | from `eas init`; push notifications need it |
 
-Server side (`.env.production` on the server): `REVENUECAT_WEBHOOK_SECRET`, `REVENUECAT_ALLOW_SANDBOX`,
+Server side (`.env.production` on the server): `REVENUECAT_WEBHOOK_SECRET`, `REVENUECAT_SANDBOX_USER_IDS`,
 `EXPO_ACCESS_TOKEN` (optional), `APPLE_CLIENT_ID=fun.nmtarena.app`, and **add `nmtarena://**` to
 `URI_ALLOW_LIST`** so OAuth can return to the app.
 
@@ -104,8 +104,8 @@ Setup:
    Import the products. Copy the public SDK keys into the EAS env.
 4. RevenueCat → Integrations → Webhooks: URL `https://nmt-arena.fun/api/webhooks/revenuecat`,
    Authorization header `Bearer <REVENUECAT_WEBHOOK_SECRET>`.
-5. Test with sandbox / license-tester accounts. Sandbox grants are on by default
-   (`REVENUECAT_ALLOW_SANDBOX=true`) so App Review can complete a purchase.
+5. Test with sandbox / license-tester accounts. Sandbox purchases are granted only
+   to the user ids in `REVENUECAT_SANDBOX_USER_IDS`: add the App Review demo account before submitting.
 
 Without SDK keys (local builds) the shop shows prices as «Скоро», and coin (гривеньки) purchases
 still work.

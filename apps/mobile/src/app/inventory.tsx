@@ -107,7 +107,7 @@ export default function InventoryScreen() {
               {data.purchases.map((p) => (
                 <Row key={p.id} style={{ justifyContent: "space-between" }}>
                   <Text>{p.kind === "backpack" ? `🎒 ₴ ${fmt(p.coin_amount)}` : "✨ Косметика"} · {formatDate(p.created_at)}</Text>
-                  <Text variant="small" color={p.status === "paid" ? c.accent : c.subtle}>{p.status === "paid" ? "оплачено" : p.status === "failed" ? "не вдалося" : "очікує"}</Text>
+                  <Text variant="small" color={p.status === "paid" ? c.accent : c.subtle}>{p.status === "paid" ? "оплачено" : p.status === "refunded" ? "повернено" : p.status === "failed" ? "не вдалося" : "очікує"}</Text>
                 </Row>
               ))}
             </Card>

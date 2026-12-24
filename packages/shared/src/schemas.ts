@@ -13,6 +13,8 @@ export const emailAuthSchema = z.object({
   password: z.string().min(8).max(72)
 });
 
+/** For case-insensitive `ilike` lookups: `_` is a wildcard there and also a legal username character. */
+export const usernameLike = (username: string) => username.replace(/[%_\\]/g, (c) => `\\${c}`);
 export const usernameSchema = z.string().min(3).max(32).regex(/^[A-Za-z0-9_]+$/);
 
 export const signUpSchema = z.object({
@@ -42,13 +44,16 @@ export const profileUpdateSchema = z.object({
   email_notifications: z.boolean().optional()
 });
 
+/** The member list of a public group is visible to everyone, so a school class starts private. */
+export const defaultGroupPrivacy = (groupType: string) => (groupType === "school_class" ? "private" : "public");
+
 export const createGroupSchema = z.object({
   name: z.string().trim().min(2).max(60),
   description: z.string().trim().max(240).nullable().optional(),
   group_type: z.enum(["general", "school_class", "study_group"]).default("general"),
-  privacy: z.enum(["public", "private"]).default("public"),
+  privacy: z.enum(["public", "private"]).optional(),
   join_mode: z.enum(["invite_code", "approval"]).default("invite_code")
-});
+}).transform((group) => ({ ...group, privacy: group.privacy ?? defaultGroupPrivacy(group.group_type) }));
 
 export const joinGroupSchema = z.object({
   invite_code: z.string().trim().min(4).max(16)

@@ -8,12 +8,13 @@ const badgeLabel = (slug: string) => {
   return badge ? `${badge.emoji} ${badge.nameUa}` : slug;
 };
 
-export type HudState = "idle" | "active" | "sending" | "finished" | "unsupported";
+export type HudState = "idle" | "active" | "sending" | "unsent" | "finished" | "unsupported";
 
 const STATE_LABEL: Record<HudState, string> = {
   idle: "Очікування тесту...",
   active: "Тест триває",
   sending: "Надсилаю результат…",
+  unsent: "Результат ще не надіслано",
   finished: "Тест завершено",
   unsupported: "Цей тест поки не зараховується"
 };
@@ -39,7 +40,7 @@ const CSS = `
 button.min { all: unset; width: 32px; height: 32px; text-align: center; line-height: 32px; border-radius: 999px; background: rgba(255,255,255,.2); color: #fff; font-size: 18px; cursor: pointer; }
 .body { padding: 14px; display: grid; gap: 10px; }
 .status { border-radius: 14px; background: #d4edda; color: #0f6033; padding: 8px 12px; font-weight: 800; text-align: center; }
-.status[data-state="active"], .status[data-state="sending"] { background: #fde68a; color: #7c5807; }
+.status[data-state="active"], .status[data-state="sending"], .status[data-state="unsent"] { background: #fde68a; color: #7c5807; }
 .status[data-state="finished"] { background: #1b8a4c; color: #fff; }
 .status[data-state="unsupported"] { background: #fee2e2; color: #7f1d1d; }
 .stat { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border-radius: 18px; padding: 10px 12px; font-weight: 800; }
@@ -241,13 +242,11 @@ export class ArenaHUD {
   }
 
   showLogin() {
-    const slot = this.q(".slot");
-    if (!slot) return;
-    const btn = this.el("button", "btn", "Увійти");
-    btn.type = "button";
-    btn.addEventListener("click", () => this.onLogin());
-    slot.replaceChildren(this.el("div", "msg", "Увійди в НМТ Арену, щоб отримати XP за цей тест."), btn);
-    this.expand();
+    this.showAction("Увійди в НМТ Арену, щоб отримати XP за цей тест.", "Увійти", () => this.onLogin());
+  }
+
+  showRetry(message: string, onRetry: () => void) {
+    this.showAction(message, "Надіслати ще раз", onRetry);
   }
 
   showMessage(message: string) {
@@ -281,6 +280,16 @@ export class ArenaHUD {
   }
 
   // ---- internals -------------------------------------------------------------
+
+  private showAction(message: string, label: string, onClick: () => void) {
+    const slot = this.q(".slot");
+    if (!slot) return;
+    const btn = this.el("button", "btn", label);
+    btn.type = "button";
+    btn.addEventListener("click", onClick);
+    slot.replaceChildren(this.el("div", "msg", message), btn);
+    this.expand();
+  }
 
   private expand() {
     if (!this.wrap?.classList.contains("collapsed")) return;

@@ -161,6 +161,7 @@ services:
       # GOTRUE_MAILER_AUTOCONFIRM is set by the entrypoint: false with SMTP, true without.
       GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: "true"
       GOTRUE_MAILER_OTP_EXP: "3600"
+      GOTRUE_MAILER_OTP_LENGTH: "10" # e-mails carry links; a 6-digit code could be guessed
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
@@ -203,8 +204,8 @@ services:
       # one address, and a whole school can share one, so these must not be tight.
       GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "6000"
       GOTRUE_RATE_LIMIT_VERIFY: "1000"
-      GOTRUE_RATE_LIMIT_SIGN_IN_SIGN_UPS: "300"
-      GOTRUE_RATE_LIMIT_OTP: "30"
+      # Also covers sign-up (each one needs a captcha).
+      GOTRUE_RATE_LIMIT_OTP: "150"
       # OAuth (enabled by the entrypoint above only when *_CLIENT_ID is non-empty).
       # Register this redirect at Google/Discord: https://api.nmt-arena.fun/auth/v1/callback
       GOTRUE_EXTERNAL_GOOGLE_ENABLED: "false"

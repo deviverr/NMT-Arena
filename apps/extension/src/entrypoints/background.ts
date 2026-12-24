@@ -6,16 +6,16 @@ import {
   integritySignalsSchema,
   meResponseSchema,
   parseTestKey,
-  sessionResultSchema,
   sessionSubmissionSchema
 } from "@nmt-arena/shared";
 import { API_URL } from "../lib/config";
 import { HttpError, apiFetch, clearSession, getFreshSession, saveSession } from "../lib/auth";
 import { closeSpan, focusChanged, initFairPlay, noteTabUrl } from "../lib/fairplay";
 import { normalizeDashboard } from "../lib/dashboard";
-import type { AttemptStartReply, DashboardReply, Message, StatusPayload, SubmitReply, SubmitResult } from "../lib/messages";
+import type { AttemptStartReply, DashboardReply, Message, StatusPayload, SubmitReply } from "../lib/messages";
 import { detectBrowser } from "../lib/runtime";
 import { getStore, removeStore, setStore, type AttemptState } from "../lib/storage";
+import { countUnsent, flushUnsent, hasUnsent, saveUnsent, sendUnsent } from "../lib/unsent";
 
 const ATTEMPT_TTL_MS = 6 * 3600_000;
 const ME_TTL_MS = 30_000;
@@ -67,6 +67,9 @@ export default defineBackground(() => {
       delete attempts[String(tabId)];
     });
   });
+
+  // Results that couldn't be sent before the worker (or the browser) stopped.
+  void resendUnsent(false);
 });
 
 // ---------------------------------------------------------------------------
@@ -81,6 +84,7 @@ async function handle(message: Message, sender: Browser.runtime.MessageSender): 
       if (previous?.user.id !== saved.user.id) await removeStore("me", "dashboard");
       void refreshMe(true);
       void refreshDashboard(true);
+      void resendUnsent(true);
       return { ok: true };
     }
     case "auth:logout":
@@ -105,6 +109,10 @@ async function handle(message: Message, sender: Browser.runtime.MessageSender): 
     case "attempt:submit":
       if (!isFromZno(sender) || sender.tab?.id === undefined) return { ok: false, reason: "error", message: "bad_sender", terminal: true };
       return submitAttempt(message, sender.tab.id);
+    case "unsent:retry":
+      if (!isFromExtensionPage(sender)) return { ok: false };
+      await resendUnsent(true);
+      return { ok: true };
     default:
       return { ok: false };
   }
@@ -153,6 +161,7 @@ async function status(refresh: boolean): Promise<StatusPayload> {
     me: session && me && me.id === session.user.id ? me : null,
     fairPlay,
     lastResult: lastResult ?? null,
+    unsent: await countUnsent(session?.user.id),
     coins:
       typeof ownDashboard?.profile?.coin_balance === "number"
         ? ownDashboard.profile.coin_balance
@@ -164,7 +173,7 @@ async function status(refresh: boolean): Promise<StatusPayload> {
 
 /** GET /api/extension/summary with a Bearer token; cached so popup polling stays under the site's rate limit. */
 async function refreshDashboard(force: boolean): Promise<DashboardReply> {
-  const session = await getFreshSession();
+  const session = await getStore("session");
   if (!session) return { ok: false, reason: "not_connected" };
   const cached = await getStore("dashboard");
   const own = cached?.user_id === session.user.id ? cached : undefined;
@@ -187,7 +196,7 @@ async function refreshDashboard(force: boolean): Promise<DashboardReply> {
 async function refreshMe(force: boolean) {
   const cached = await getStore("me");
   if (!force && cached && Date.now() - cached.fetched_at < ME_TTL_MS) return;
-  if (!(await getFreshSession())) return;
+  if (!(await getStore("session"))) return;
   try {
     const parsed = meResponseSchema.safeParse(await apiFetch(`${API_URL}/api/me`));
     if (parsed.success) await setStore("me", { ...parsed.data, fetched_at: Date.now() });
@@ -216,7 +225,7 @@ function mutateAttempts<T>(fn: (attempts: Record<string, AttemptState>) => T | P
 
 async function withFairPlay(fn: () => Promise<void>) {
   const attempts = (await getStore("attempts")) ?? {};
-  if (!Object.values(attempts).some((a) => a.status === "active" && a.fair_play)) return;
+  if (!Object.values(attempts).some((a) => a.fair_play)) return;
   if (!(await hasTabsPermission())) return;
   await fn().catch(() => undefined);
 }
@@ -225,13 +234,12 @@ function updateActiveAttempts(update: (fp: AttemptState["fp"], now: number) => A
   return mutateAttempts((attempts) => {
     const now = Date.now();
     for (const attempt of Object.values(attempts)) {
-      if (attempt.status === "active" && attempt.fair_play) attempt.fp = update(attempt.fp, now);
+      if (attempt.fair_play) attempt.fp = update(attempt.fp, now);
     }
   });
 }
 
 async function startAttempt(message: Extract<Message, { type: "attempt:start" }>, tabId: number): Promise<AttemptStartReply> {
-  if (!(await getFreshSession())) return { ok: false, reason: "not_connected" };
   const testKey = parseTestKey(message.test_url);
   if (!testKey) return { ok: false, reason: "error", message: "not_a_test", terminal: true };
 
@@ -247,7 +255,13 @@ async function startAttempt(message: Extract<Message, { type: "attempt:start" }>
   if (!input.success) return { ok: false, reason: "error", message: "invalid_input", terminal: true };
 
   let response;
+  let userId: string;
   try {
+    const session = await getFreshSession();
+    if (!session) return { ok: false, reason: "not_connected" };
+    userId = session.user.id;
+    // First, or the server could hand out the unsent test's attempt again.
+    await resendUnsent(true);
     response = attemptStartResponseSchema.parse(
       await apiFetch(`${API_URL}/api/attempts/start`, { method: "POST", body: JSON.stringify(input.data) })
     );
@@ -263,13 +277,13 @@ async function startAttempt(message: Extract<Message, { type: "attempt:start" }>
   await mutateAttempts((attempts) => {
     attempts[String(tabId)] = {
       attempt_id: response.attempt_id,
+      user_id: userId,
       tab_id: tabId,
       test_url: input.data.test_url,
       test_key: response.test_key,
       title: input.data.title,
       started_at: startedAt,
       fair_play: fairPlay,
-      status: "active",
       fp: initFairPlay(openUrls)
     };
   });
@@ -277,72 +291,58 @@ async function startAttempt(message: Extract<Message, { type: "attempt:start" }>
 }
 
 async function submitAttempt(message: Extract<Message, { type: "attempt:submit" }>, tabId: number): Promise<SubmitReply> {
-  const attempt = await mutateAttempts((attempts) => {
-    const current = attempts[String(tabId)];
-    if (!current || current.attempt_id !== message.attempt_id || current.status !== "active") return null;
-    current.status = "submitting";
-    current.fp = closeSpan(current.fp, Date.now());
-    return { ...current };
-  });
-  if (!attempt) return { ok: false, reason: "error", message: "Спробу не знайдено або вже надіслано.", terminal: true };
-
-  const fairPlay = attempt.fair_play && (await hasTabsPermission());
-  const signals = integritySignalsSchema.safeParse({
-    ...message.signals,
-    fair_play: fairPlay,
-    ai_tabs_open: fairPlay ? attempt.fp.ai_tabs_open : [],
-    ai_tab_switches: fairPlay ? attempt.fp.ai_tab_switches : 0,
-    ai_tab_ms: fairPlay ? attempt.fp.ai_tab_ms : 0
-  });
-  const payload = sessionSubmissionSchema.safeParse({
-    attempt_id: attempt.attempt_id,
-    score: message.score,
-    total_questions: message.total_questions,
-    client_time_spent_seconds: message.client_time_spent_seconds,
-    subject_slug: message.subject_slug,
-    signals: signals.success ? signals.data : undefined
-  });
-  if (!payload.success) {
-    await finishAttempt(tabId, attempt, { score: message.score, total: message.total_questions, error: "Некоректні дані результату." });
-    return { ok: false, reason: "error", message: "Некоректні дані результату.", terminal: true };
+  // A repeated submit (e.g. the worker died while sending) goes on with the stored result.
+  if (!(await hasUnsent(message.attempt_id))) {
+    const invalid = await storeResult(message, tabId);
+    if (invalid) return invalid;
   }
-
-  try {
-    const raw = await apiFetch(`${API_URL}/api/sessions`, { method: "POST", body: JSON.stringify(payload.data) });
-    const result: SubmitResult = sessionResultSchema.parse(raw);
-    await finishAttempt(tabId, attempt, { score: message.score, total: message.total_questions, result });
-    void refreshMe(true);
-    void refreshDashboard(true);
-    return { ok: true, result };
-  } catch (error) {
-    const status = error instanceof HttpError ? error.status : 0;
-    const terminal = status >= 400 && status < 500 && status !== 401 && status !== 429;
-    const text = status === 401 ? "Потрібно знову увійти в NMT Arena." : error instanceof Error ? error.message : "Помилка мережі";
-    if (terminal || status === 401) {
-      await finishAttempt(tabId, attempt, { score: message.score, total: message.total_questions, error: text });
-    } else {
-      // transient: allow the content script to retry (bounded on its side)
-      await mutateAttempts((attempts) => {
-        const current = attempts[String(tabId)];
-        if (current?.attempt_id === attempt.attempt_id) current.status = "active";
-      });
-    }
-    return { ok: false, reason: status === 401 ? "not_connected" : "error", message: text, terminal: terminal || status === 401 };
-  }
+  const reply = await sendUnsent(message.attempt_id);
+  if (reply.ok) refreshProfile();
+  return reply;
 }
 
-async function finishAttempt(
-  tabId: number,
-  attempt: AttemptState,
-  outcome: { score: number; total: number; result?: SubmitResult; error?: string }
-) {
-  await mutateAttempts((attempts) => {
-    if (attempts[String(tabId)]?.attempt_id === attempt.attempt_id) delete attempts[String(tabId)];
+/** Turns the tab's active attempt into a stored unsent result. Returns a reply only when that is impossible. */
+async function storeResult(message: Extract<Message, { type: "attempt:submit" }>, tabId: number): Promise<SubmitReply | null> {
+  const tabsAllowed = await hasTabsPermission();
+  return mutateAttempts(async (attempts) => {
+    const attempt = attempts[String(tabId)];
+    if (!attempt || attempt.attempt_id !== message.attempt_id) return null; // already settled: sendUnsent knows the outcome
+    const fairPlay = attempt.fair_play && tabsAllowed;
+    const fp = closeSpan(attempt.fp, Date.now());
+    const signals = integritySignalsSchema.safeParse({
+      ...message.signals,
+      fair_play: fairPlay,
+      ai_tabs_open: fairPlay ? fp.ai_tabs_open : [],
+      ai_tab_switches: fairPlay ? fp.ai_tab_switches : 0,
+      ai_tab_ms: fairPlay ? fp.ai_tab_ms : 0
+    });
+    const payload = sessionSubmissionSchema.safeParse({
+      attempt_id: attempt.attempt_id,
+      score: message.score,
+      total_questions: message.total_questions,
+      client_time_spent_seconds: message.client_time_spent_seconds,
+      subject_slug: message.subject_slug,
+      signals: signals.success ? signals.data : undefined
+    });
+    const { attempt_id, test_key, title } = attempt;
+    if (!payload.success) {
+      const error = "Некоректні дані результату.";
+      delete attempts[String(tabId)];
+      await setStore("lastResult", { at: Date.now(), attempt_id, test_key, title, score: message.score, total: message.total_questions, error });
+      return { ok: false, reason: "error", message: error, terminal: true };
+    }
+    await saveUnsent({ user_id: attempt.user_id, test_key, title, started_at: attempt.started_at, last_try_at: 0, conflicts: 0, payload: payload.data });
+    delete attempts[String(tabId)];
+    return null;
   });
-  await setStore("lastResult", {
-    at: Date.now(),
-    test_key: attempt.test_key,
-    title: attempt.title,
-    ...outcome
-  });
+}
+
+async function resendUnsent(force: boolean) {
+  const sent = await flushUnsent(force).catch(() => 0);
+  if (sent > 0) refreshProfile();
+}
+
+function refreshProfile() {
+  void refreshMe(true);
+  void refreshDashboard(true);
 }

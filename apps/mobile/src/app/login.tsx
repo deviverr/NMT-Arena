@@ -6,7 +6,7 @@ import { authErrorMessage, checkPassword, isEmailNotConfirmed, passwordRequireme
 import { Captcha, useAuthCapabilities, type CaptchaHandle } from "@/components/captcha";
 import { Button, Card, Checkbox, Input, Notice, Row, Screen, Segmented, Select, Text } from "@/components/ui";
 import { api } from "@/lib/api";
-import { goBack, openExternal, openSitePage } from "@/lib/links";
+import { goBack, goHome, openExternal, openSitePage } from "@/lib/links";
 import { appleSignInAvailable, authRedirectUrl, signInWithApple, signInWithProvider } from "@/lib/oauth";
 import { supabase } from "@/lib/supabase";
 import { config } from "@/lib/config";
@@ -119,7 +119,9 @@ export default function LoginScreen() {
     setError(null);
     try {
       const ok = kind === "apple" ? await signInWithApple(captchaToken || undefined) : await signInWithProvider(kind);
-      if (ok) done();
+      // Android also opens /auth-callback on top of this screen, so "back" would return here.
+      if (ok && kind !== "apple") goHome();
+      else if (ok) done();
     } catch (err) {
       setError(authErrorMessage(err, "Не вдалося увійти."));
     } finally {

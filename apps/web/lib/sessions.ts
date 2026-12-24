@@ -68,8 +68,9 @@ export function finalizeVerdict(
   let review = verdict.review;
   let adjusted = verdict;
   if (extra.questionCountMismatch) {
+    // Only a verified count proves something; an unverified one comes from other students.
     reasons.push("question_count_mismatch");
-    review = true;
+    if (extra.questionCountVerified) review = true;
     if (extra.questionCountVerified && adjusted.status === "clean") {
       adjusted = { ...adjusted, status: "reduced", multiplier: 0.5, score: Math.min(adjusted.score, 79) };
     }
@@ -151,6 +152,12 @@ async function activeSanction(service: ServiceClient, userId: string) {
 // Attempt-based submissions (extension >= 1.0, mobile app)
 // ---------------------------------------------------------------------------
 
+/** Duels and the daily challenge need a test of at least this many questions. */
+const MIN_COMPETITIVE_QUESTIONS = 10;
+
+/** After this long a consumed attempt without a session counts as abandoned by a stopped server. */
+const STUCK_AFTER_MS = 60_000;
+
 /**
  * One submission per user at a time (single web instance): attempts sent in parallel would
  * otherwise not see each other in the overlap check.
@@ -192,8 +199,21 @@ async function processOne(
   if (attemptError) throw attemptError;
   if (!attempt) return { ok: false, status: 404, error: "Спробу не знайдено. Почни тест заново." };
   // A retry after a lost response gets the saved result, so nothing looks lost to the student.
-  if (attempt.consumed_at && attempt.session_id) return savedResult(service, userId, attempt.session_id);
-  if (attempt.consumed_at) return { ok: false, status: 409, error: "Цю спробу вже обробляємо." };
+  const storedId = attempt.session_id ?? (await linkStoredSession(service, attempt.id));
+  if (storedId) return savedResult(service, userId, storedId, now);
+  if (attempt.consumed_at) {
+    // Consumed but nothing stored: another request is at it, or the server stopped halfway.
+    if (now.getTime() - new Date(attempt.consumed_at).getTime() < STUCK_AFTER_MS) {
+      return { ok: false, status: 409, error: "Цю спробу вже обробляємо." };
+    }
+    const { error } = await service
+      .from("test_attempts")
+      .update({ consumed_at: null })
+      .eq("id", attempt.id)
+      .eq("consumed_at", attempt.consumed_at)
+      .is("session_id", null);
+    if (error) throw error;
+  }
   const startedAt = new Date(attempt.started_at);
   if (now.getTime() - startedAt.getTime() > ATTEMPT_MAX_AGE_MS) {
     return { ok: false, status: 410, error: "Спроба застаріла. Почни тест заново." };
@@ -236,10 +256,11 @@ async function scoreAndStore(
     activeSanction(service, userId),
     service
       .from("test_sessions")
-      .select("id", { count: "exact", head: true })
+      .select("reasons:integrity->reasons")
       .eq("user_id", userId)
       .eq("test_key", testKey)
-      .gte("created_at", new Date(now.getTime() - REPEAT_WINDOW_MS).toISOString()),
+      .gte("created_at", new Date(now.getTime() - REPEAT_WINDOW_MS).toISOString())
+      .limit(50),
     rpcOrThrow(service.rpc("test_duration_stats", { p_test_key: testKey, p_exclude_user: userId }))
   ]);
   if (testRes.error) throw testRes.error;
@@ -247,10 +268,13 @@ async function scoreAndStore(
   if (!profile) return { ok: false, status: 404, error: "Профіль не знайдено" };
   if (profile.is_banned) return { ok: false, status: 403, error: "Акаунт заблоковано" };
   const test = testRes.data;
-  const priorCompletions7d = repeatRes.count ?? 0;
+  // A result dropped only because tests overlapped must not make the proper retake cheaper.
+  const priorCompletions7d = (repeatRes.data as { reasons: unknown }[]).filter(
+    (row) => !(Array.isArray(row.reasons) && row.reasons.includes("overlapping_attempts"))
+  ).length;
 
   // 3. Question count. Only a verified test has a trusted count; otherwise the count comes from
-  // this submission and a disagreement with other students' reports just asks for a review.
+  // this submission and a disagreement with other students' reports is only noted.
   const dynamic = isDynamicTestKey(testKey);
   const questionCountMismatch = !dynamic && test.question_count !== null && test.question_count !== payload.total_questions;
   const totalQuestions = !dynamic && test.verified && test.question_count ? test.question_count : payload.total_questions;
@@ -318,7 +342,10 @@ async function scoreAndStore(
     base_xp: breakdown.total,
     repeat_multiplier: composed.repeatMultiplier,
     sanction_multiplier: composed.sanctionMultiplier,
-    prior_completions_7d: priorCompletions7d
+    prior_completions_7d: priorCompletions7d,
+    xp_to_award: composed.xp,
+    // Set to true once XP, coins, streak and the rest are applied (see savedResult).
+    applied: false
   };
 
   // 6. Store the session (xp_earned updated after award_xp applies caps).
@@ -343,7 +370,7 @@ async function scoreAndStore(
       integrity: integrityJson as unknown as Json,
       xp_multiplier: composed.multiplier,
       review_status: review ? "pending" : "ok",
-      is_flagged: verdict.status !== "clean",
+      is_flagged: baseVerdict.status !== "clean" || (verdict.status !== "clean" && !overlapping),
       fingerprint: {
         user_agent: payload.signals.user_agent ?? null,
         viewport: payload.signals.viewport ?? null
@@ -364,7 +391,7 @@ async function scoreAndStore(
     sanctionIssued = true;
   }
 
-  return applySideEffects(service, {
+  const outcome = await applySideEffects(service, {
     userId,
     sessionId: session.id,
     now,
@@ -383,6 +410,30 @@ async function scoreAndStore(
     integrityScore: verdict.score,
     overlapping
   });
+  await markApplied(service, session.id, integrityJson);
+  return outcome;
+}
+
+async function markApplied(service: ServiceClient, sessionId: string, integrity: object) {
+  const { error } = await service
+    .from("test_sessions")
+    .update({ integrity: { ...integrity, applied: true } as unknown as Json })
+    .eq("id", sessionId);
+  // Everything is already awarded: failing the request now would only make the client retry.
+  if (error) console.error(`[sessions] could not mark ${sessionId} as applied: ${error.message}`);
+}
+
+/** A session may be stored without the link back if the server stopped between the two writes. */
+async function linkStoredSession(service: ServiceClient, attemptId: string): Promise<string | null> {
+  const { data, error } = await service.from("test_sessions").select("id").eq("attempt_id", attemptId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const { error: linkError } = await service
+    .from("test_attempts")
+    .update({ session_id: data.id, consumed_at: new Date().toISOString() })
+    .eq("id", attemptId);
+  if (linkError) throw linkError;
+  return data.id;
 }
 
 /**
@@ -392,7 +443,7 @@ async function scoreAndStore(
 async function overlapsOtherTests(service: ServiceClient, userId: string, startedAt: Date, now: Date, minSeconds: number) {
   const { data, error } = await service
     .from("test_sessions")
-    .select("total_questions, time_spent_seconds, created_at")
+    .select("test_key, total_questions, time_spent_seconds, created_at")
     .eq("user_id", userId)
     .gt("xp_multiplier", 0)
     .gt("created_at", startedAt.toISOString())
@@ -404,13 +455,68 @@ async function overlapsOtherTests(service: ServiceClient, userId: string, starte
     minSeconds,
     others: (data ?? []).map((row) => ({
       startedAt: new Date(new Date(row.created_at ?? now).getTime() - row.time_spent_seconds * 1000),
-      minSeconds: defaultMinSeconds(row.total_questions)
+      // An accepted test never needed more time than it took.
+      minSeconds: Math.min(
+        row.time_spent_seconds,
+        isDynamicTestKey(row.test_key ?? "") ? dynamicMinSeconds(row.total_questions) : defaultMinSeconds(row.total_questions)
+      )
     }))
   });
 }
 
+type StoredIntegrity = { status?: IntegrityVerdict["status"]; reasons?: string[]; applied?: boolean; xp_to_award?: number };
+
+/**
+ * The first request stored the session but failed before awarding anything: award now.
+ * Returns null when there is nothing to finish.
+ */
+async function finishInterrupted(service: ServiceClient, userId: string, sessionId: string, now: Date): Promise<SessionOutcome | null> {
+  const { data: row, error } = await service
+    .from("test_sessions")
+    .select("integrity, integrity_score, subject_id, score_percent, total_questions, time_spent_seconds, test_key, subjects(slug)")
+    .eq("id", sessionId)
+    .eq("user_id", userId)
+    .single();
+  if (error) throw error;
+  const saved = (row.integrity ?? {}) as StoredIntegrity;
+  if (saved.applied !== false || !saved.status || saved.status === "voided") return null;
+  const { count, error: xpError } = await service.from("xp_events").select("id", { count: "exact", head: true }).eq("session_id", sessionId);
+  if (xpError) throw xpError;
+  if ((count ?? 0) > 0) {
+    // XP is there, a later step failed. Repeating the steps could count some of them twice.
+    console.error(`[sessions] ${sessionId} was interrupted after XP was awarded`);
+    return null;
+  }
+  const [profile, sanction] = await Promise.all([loadProfile(service, userId), activeSanction(service, userId)]);
+  if (!profile || profile.is_banned) return null;
+  const dynamic = isDynamicTestKey(row.test_key ?? "");
+  const outcome = await applySideEffects(service, {
+    userId,
+    sessionId,
+    now,
+    profile,
+    status: saved.status,
+    xpToAward: saved.xp_to_award ?? 0,
+    sanctioned: !!sanction,
+    sanctionIssued: false,
+    sanctionUntil: sanction?.expires_at ?? null,
+    subjectId: row.subject_id,
+    subjectSlug: (row.subjects as unknown as { slug: string } | null)?.slug ?? null,
+    scorePercent: Number(row.score_percent),
+    totalQuestions: row.total_questions,
+    serverSeconds: row.time_spent_seconds,
+    minSeconds: dynamic ? dynamicMinSeconds(row.total_questions) : defaultMinSeconds(row.total_questions),
+    integrityScore: Number(row.integrity_score ?? 0),
+    overlapping: false
+  });
+  await markApplied(service, sessionId, saved);
+  return outcome;
+}
+
 /** The response of an already stored session, rebuilt for a client that retries. */
-async function savedResult(service: ServiceClient, userId: string, sessionId: string): Promise<SessionOutcome> {
+async function savedResult(service: ServiceClient, userId: string, sessionId: string, now: Date): Promise<SessionOutcome> {
+  const finished = await finishInterrupted(service, userId, sessionId, now);
+  if (finished) return finished;
   const [session, profile, coins, sanctions, challenge] = await Promise.all([
     service.from("test_sessions").select("xp_earned, integrity, integrity_score, created_at").eq("id", sessionId).eq("user_id", userId).single(),
     service
@@ -423,7 +529,7 @@ async function savedResult(service: ServiceClient, userId: string, sessionId: st
     service.from("daily_challenge_completions").select("xp_earned, rank_at_completion").eq("session_id", sessionId).maybeSingle()
   ]);
   for (const result of [session, profile, coins, sanctions, challenge]) if (result.error) throw result.error;
-  const saved = (session.data!.integrity ?? {}) as { status?: IntegrityVerdict["status"]; reasons?: string[] };
+  const saved = (session.data!.integrity ?? {}) as StoredIntegrity;
   const status = saved.status ?? "clean";
   const coinBalance = Number(profile.data!.coin_balance ?? 0);
   return {
@@ -555,7 +661,9 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
     if (xpEarned > 0) {
       await rpcOrThrow(service.rpc("add_season_xp", { p_user_id: userId, p_amount: xpEarned }));
     }
-    if (input.subjectId !== null) {
+    // A claimed 3-question test is not a duel or a challenge.
+    const fullTest = input.totalQuestions >= MIN_COMPETITIVE_QUESTIONS;
+    if (input.subjectId !== null && fullTest) {
       await rpcOrThrow(service.rpc("settle_duel_for_session", {
         p_user_id: userId,
         p_subject_id: input.subjectId,
@@ -565,7 +673,7 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
     }
 
     // 7. Daily challenge
-    dailyChallenge = await completeDailyChallenge(service, userId, sessionId, input.subjectId, input.scorePercent, now);
+    if (fullTest) dailyChallenge = await completeDailyChallenge(service, userId, sessionId, input.subjectId, input.scorePercent, now);
 
     // 8. Badges
     const { data: fresh, error: freshError } = await service

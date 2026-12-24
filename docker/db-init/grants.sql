@@ -11,5 +11,8 @@ grant execute on all functions in schema public to service_role;
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
 
+-- deploy/rollback.sh grants this back for the old web image; every deploy closes it again.
+revoke select (invite_code) on public.groups from anon, authenticated;
+
 -- Tell PostgREST to pick up the new schema.
 notify pgrst, 'reload schema';

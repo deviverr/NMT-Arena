@@ -4,14 +4,14 @@ import * as Application from "expo-application";
 import {
   attemptStartResponseSchema,
   integritySignalsSchema,
-  sessionResultSchema,
   sessionSubmissionSchema,
   type SessionResult
 } from "@nmt-arena/shared";
-import type { ZnoResult } from "@nmt-arena/zno-tracker";
+import { SUBMIT_RETRY_DELAYS, type ZnoResult } from "@nmt-arena/zno-tracker";
 import { ApiError, api } from "@/lib/api";
 import type { PageMessage } from "./protocol";
-import { awayEnd, awayStart, emptyAway, mergeAppSignals, type AppAway } from "./signals";
+import { awayEnd, awayRestart, awayStart, emptyAway, mergeAppSignals, type AppAway } from "./signals";
+import { flushUnsent, onUnsentSettled, saveUnsent, sendUnsent } from "./unsent";
 
 export type TrainerPhase =
   | "browsing" // any zno.osvita.ua page that is not a supported test
@@ -20,6 +20,7 @@ export type TrainerPhase =
   | "starting"
   | "active"
   | "sending"
+  | "unsent" // finished and stored, but the server couldn't be reached
   | "done"
   | "error";
 
@@ -47,7 +48,6 @@ const initial: TrainerState = {
   result: null
 };
 
-const RETRY_DELAYS = [3000, 10000];
 const browser = Platform.OS === "ios" ? "ios-app" : "android-app";
 
 /**
@@ -55,25 +55,30 @@ const browser = Platform.OS === "ios" ? "ios-app" : "android-app";
  * starts a server attempt when a test page opens, collects the injected tracker's signals,
  * adds app-background time, and submits the parsed result to /api/sessions.
  */
-export function useTrainer(signedIn: boolean, onFinished?: () => void) {
+export function useTrainer(userId: string | null, onFinished?: () => void) {
   const [state, setState] = useState<TrainerState>(initial);
-  const attempt = useRef<{ id: string; startedAt: number; url: string } | null>(null);
+  const attempt = useRef<{ id: string; userId: string; startedAt: number; url: string } | null>(null);
   const page = useRef<{ url: string; title?: string; count?: number } | null>(null);
-  const starting = useRef(false);
+  /** URL of the test page whose attempt is being started. */
+  const starting = useRef<string | null>(null);
+  const user = useRef(userId);
   const latched = useRef(false);
   const away = useRef<AppAway>(emptyAway());
   const answered = useRef(new Set<number>());
   const patch = (next: Partial<TrainerState>) => setState((s) => ({ ...s, ...next }));
 
-  // App backgrounding during an active attempt counts like leaving the test tab.
+  useEffect(() => {
+    user.current = userId;
+  }, [userId]);
+
+  // App backgrounding during a test counts like leaving the test tab (from the first answer on).
   useEffect(() => {
     const sub = AppState.addEventListener("change", (status) => {
-      if (!attempt.current || latched.current) return;
       const now = Date.now();
       if (status === "active") {
         if (away.current.since !== null) {
           away.current = awayEnd(away.current, now);
-          setState((s) => ({ ...s, distractions: s.distractions + 1, message: "Повернись до тесту — відволікання зменшує XP" }));
+          if (page.current && !latched.current && answered.current.size) setState((s) => ({ ...s, distractions: s.distractions + 1, message: "Повернись до тесту — відволікання зменшує XP" }));
         }
       } else if (status === "background") {
         away.current = awayStart(away.current, now);
@@ -84,14 +89,16 @@ export function useTrainer(signedIn: boolean, onFinished?: () => void) {
 
   const start = useCallback(async () => {
     const current = page.current;
-    if (!current || attempt.current || starting.current || latched.current) return;
-    if (!signedIn) {
+    if (!current || attempt.current || starting.current === current.url || latched.current) return;
+    if (!userId) {
       patch({ phase: "login", message: "Увійди в НМТ Арену, щоб тест приніс XP." });
       return;
     }
-    starting.current = true;
+    starting.current = current.url;
     patch({ phase: "starting", message: null });
     try {
+      // First, or the server could hand out the unsent test's attempt again.
+      await flushUnsent(userId);
       const raw = await api("/api/attempts/start", {
         method: "POST",
         body: {
@@ -107,19 +114,61 @@ export function useTrainer(signedIn: boolean, onFinished?: () => void) {
       const { attempt_id } = raw as { attempt_id: string };
       if (page.current?.url !== current.url) return; // navigated away meanwhile
       const startedAt = Date.now();
-      attempt.current = { id: attempt_id, startedAt, url: current.url };
-      away.current = emptyAway();
-      patch({ phase: "active", startedAt, message: "Спробу розпочато. Результат зарахується автоматично." });
+      attempt.current = { id: attempt_id, userId, startedAt, url: current.url };
+      away.current = awayRestart(away.current, startedAt);
+      setState((s) => ({ ...s, phase: "active", startedAt, message: s.message ?? "Спробу розпочато. Результат зарахується автоматично." }));
     } catch (error) {
+      if (page.current?.url !== current.url) return;
       const status = error instanceof ApiError ? error.status : 0;
       patch({
         phase: status === 401 ? "login" : "error",
         message: status === 401 ? "Сесія завершилась — увійди знову." : `Не вдалося розпочати спробу: ${error instanceof Error ? error.message : "помилка"}`
       });
     } finally {
-      starting.current = false;
+      if (starting.current === current.url) starting.current = null;
     }
-  }, [signedIn]);
+  }, [userId]);
+
+  // Final answers, whoever sent the result (this screen, app start, return to the app).
+  useEffect(
+    () =>
+      onUnsentSettled((item, outcome) => {
+        const { attempt_id, score, total_questions } = item.payload;
+        if (!latched.current || attempt.current?.id !== attempt_id) {
+          if (outcome.status === "sent") patch({ message: `Попередній результат зараховано: +${outcome.result.xp_earned} XP` });
+        } else if (outcome.status === "sent") {
+          patch({ phase: "done", message: null, result: { ...outcome.result, score, total: total_questions } });
+          onFinished?.();
+        } else {
+          patch({ phase: "error", message: `Не вдалося зберегти результат: ${outcome.message}` });
+        }
+      }),
+    [onFinished]
+  );
+
+  const deliver = useCallback(async (current: { id: string; userId: string }) => {
+    const patchIfShown = (next: Partial<TrainerState>) => {
+      if (latched.current && attempt.current?.id === current.id) patch(next);
+    };
+    for (let i = 0; i <= SUBMIT_RETRY_DELAYS.length && user.current === current.userId; i += 1) {
+      if ((await sendUnsent(current.id)).status !== "retry") return; // shown by the listener above
+      const delay = SUBMIT_RETRY_DELAYS[i];
+      if (delay === undefined) break;
+      patchIfShown({ message: "Проблема зі зв’язком, пробую ще раз…" });
+      await new Promise((r) => setTimeout(r, delay));
+    }
+    if (user.current === current.userId) {
+      patchIfShown({ phase: "unsent", message: "Результат збережено, але ще не надіслано. Спробуємо знову автоматично протягом 6 годин." });
+    } else {
+      patchIfShown({ phase: "login", message: "Результат збережено. Увійди у свій акаунт, щоб зарахувати його." });
+    }
+  }, []);
+
+  const retry = useCallback(() => {
+    if (!attempt.current) return;
+    patch({ phase: "sending", message: "Надсилаю результат…" });
+    void deliver(attempt.current);
+  }, [deliver]);
 
   const submit = useCallback(
     async (result: ZnoResult, pageSignals: Extract<PageMessage, { type: "result" }>["signals"]) => {
@@ -149,30 +198,10 @@ export function useTrainer(signedIn: boolean, onFinished?: () => void) {
         patch({ phase: "error", message: "Некоректні дані результату." });
         return;
       }
-      for (let i = 0; i <= RETRY_DELAYS.length; i += 1) {
-        try {
-          const response = sessionResultSchema.parse(await api("/api/sessions", { method: "POST", body: payload.data }));
-          attempt.current = null;
-          patch({ phase: "done", message: null, result: { ...response, score: result.score, total: result.total_questions } });
-          onFinished?.();
-          return;
-        } catch (error) {
-          const status = error instanceof ApiError ? error.status : 0;
-          const terminal = status >= 400 && status < 500 && status !== 429;
-          if (terminal) {
-            attempt.current = null;
-            patch({ phase: status === 401 ? "login" : "error", message: `Не вдалося зберегти результат: ${error instanceof Error ? error.message : "помилка"}` });
-            return;
-          }
-          const delay = RETRY_DELAYS[i];
-          if (delay === undefined) break;
-          patch({ message: "Проблема зі зв’язком, пробую ще раз…" });
-          await new Promise((r) => setTimeout(r, delay));
-        }
-      }
-      patch({ phase: "error", message: "Не вдалося зберегти результат. Перевір інтернет-з’єднання." });
+      await saveUnsent({ user_id: current.userId, started_at: current.startedAt, conflicts: 0, payload: payload.data });
+      await deliver(current);
     },
-    [onFinished]
+    [deliver]
   );
 
   const onPageMessage = useCallback(
@@ -187,6 +216,10 @@ export function useTrainer(signedIn: boolean, onFinished?: () => void) {
           }
           if (message.test) {
             page.current = { url: message.url, title: message.test.title, count: message.test.question_count };
+            if (attempt.current) {
+              patch({ phase: "active" }); // same test reloaded: its attempt goes on
+              return;
+            }
             setState({ ...initial, phase: "starting", title: message.test.title ?? null, questionCount: message.test.question_count ?? null });
             void start();
           } else {
@@ -202,15 +235,16 @@ export function useTrainer(signedIn: boolean, onFinished?: () => void) {
         case "signal": {
           if (latched.current || !page.current) return;
           if (message.kind === "answer") {
+            if (!answered.current.size) away.current = awayRestart(away.current, Date.now());
             if (message.question) answered.current.add(message.question);
             patch({ answered: answered.current.size });
-            if (!attempt.current && !starting.current) void start();
+            if (!attempt.current) void start();
           } else if (message.kind === "paste") {
             setState((s) => ({ ...s, distractions: s.distractions + 1, message: "Вставлення тексту під час тесту зменшує XP" }));
           } else if (message.kind === "ai-extension") {
             patch({ aiWarning: true, message: "Виявлено ШІ-помічник на сторінці — сесію можуть не зарахувати" });
           } else if (message.kind === "hidden" || message.kind === "blur") {
-            setState((s) => ({ ...s, distractions: s.distractions + 1 }));
+            if (answered.current.size) setState((s) => ({ ...s, distractions: s.distractions + 1 }));
           }
           return;
         }
@@ -227,10 +261,10 @@ export function useTrainer(signedIn: boolean, onFinished?: () => void) {
 
   // Signing in while a test page is open starts the attempt right away.
   useEffect(() => {
-    if (signedIn && page.current && !attempt.current && !latched.current) void start();
-  }, [signedIn, start]);
+    if (userId && page.current && !attempt.current && !latched.current) void start();
+  }, [userId, start]);
 
   const dismissResult = useCallback(() => patch({ result: null }), []);
 
-  return { state, onPageMessage, dismissResult };
+  return { state, onPageMessage, dismissResult, retry };
 }

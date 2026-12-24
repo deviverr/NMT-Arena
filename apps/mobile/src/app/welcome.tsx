@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { router } from "expo-router";
-import { PARENTAL_CONSENT_AGE, TERMS_VERSION, mayBeUnderConsentAge } from "@nmt-arena/shared";
-import { Button, Card, Checkbox, Notice, Row, Screen, Select, Text } from "@/components/ui";
+import { PARENTAL_CONSENT_AGE, TERMS_VERSION, isAutoUsername, mayBeUnderConsentAge } from "@nmt-arena/shared";
+import { Button, Card, Checkbox, Input, Notice, Row, Screen, Select, Text } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { openSitePage } from "@/lib/links";
@@ -14,6 +14,8 @@ export default function WelcomeScreen() {
   const maxYear = Math.min(2025, new Date().getFullYear() - 8);
   const years = useMemo(() => Array.from({ length: maxYear - 1950 + 1 }, (_, i) => String(maxYear - i)), [maxYear]);
   const [birthYear, setBirthYear] = useState("");
+  const chooseUsername = isAutoUsername(me?.username);
+  const [username, setUsername] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [parental, setParental] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -21,13 +23,14 @@ export default function WelcomeScreen() {
   const year = Number(birthYear);
   const validYear = Number.isInteger(year) && year >= 1950 && year <= maxYear;
   const needsParent = validYear && mayBeUnderConsentAge(year);
-  const canSubmit = validYear && accepted && (!needsParent || parental) && !busy;
+  const validUsername = !chooseUsername || /^[A-Za-z0-9_]{3,32}$/.test(username);
+  const canSubmit = validYear && validUsername && accepted && (!needsParent || parental) && !busy;
 
   async function submit() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/profile/consent", { body: { terms_version: TERMS_VERSION, birth_year: year, parental_consent: needsParent ? parental : false } });
+      await api("/api/profile/consent", { body: { terms_version: TERMS_VERSION, birth_year: year, parental_consent: needsParent ? parental : false, ...(chooseUsername ? { username } : {}) } });
       await refreshMe();
       router.replace("/");
     } catch (err) {
@@ -46,6 +49,17 @@ export default function WelcomeScreen() {
         <Text>✅ Ми не продаємо дані.</Text>
         <Text>✅ Акаунт і всі дані можна експортувати або видалити в налаштуваннях.</Text>
       </Card>
+      {chooseUsername ? (
+        <Input
+          label="Нік на Арені"
+          value={username}
+          onChangeText={(value) => setUsername(value.trim())}
+          maxLength={32}
+          autoCapitalize="none"
+          autoCorrect={false}
+          hint="Його бачать усі в рейтингу. Латинські літери, цифри та _, від 3 символів. Не пиши справжнє прізвище."
+        />
+      ) : null}
       <Select
         label="Рік народження"
         value={birthYear}

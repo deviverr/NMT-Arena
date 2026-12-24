@@ -76,7 +76,7 @@ export default function TrainScreen() {
                 <ListItem
                   key={t.key}
                   left={<Text style={{ fontSize: 24 }}>{subject?.icon ?? "📝"}</Text>}
-                  title={t.title ?? t.key}
+                  title={t.title || `${subject?.nameUa ?? "ЗНО"} · тест ${t.key.split("/")[1]}`}
                   subtitle={`${t.question_count ? `${t.question_count} завдань · ` : ""}${fmt(t.attempts_count)} спроб`}
                   chevron
                   onPress={() => openTrainer(testKeyToUrl(t.key))}

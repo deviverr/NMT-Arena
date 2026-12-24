@@ -16,6 +16,12 @@ function setup() {
   return { tracker, events, advance: (ms: number) => (now += ms) };
 }
 
+function answer(question: number) {
+  const radio = document.querySelector<HTMLInputElement>(`#q${question} input.q-radio`)!;
+  radio.checked = true;
+  radio.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 let visibility: DocumentVisibilityState = "visible";
 Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
 
@@ -29,6 +35,7 @@ describe("SignalTracker", () => {
   it("tracks hidden/blur time, paste/copy and answer events on the real test DOM", () => {
     const { tracker, events, advance } = setup();
     current = tracker;
+    answer(1);
 
     visibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
@@ -44,9 +51,7 @@ describe("SignalTracker", () => {
     document.dispatchEvent(new Event("copy"));
 
     advance(1500);
-    const radio = document.querySelector<HTMLInputElement>("#q1 input.q-radio")!;
-    radio.checked = true;
-    radio.dispatchEvent(new Event("change", { bubbles: true }));
+    answer(1);
     advance(3000);
     const text = document.querySelector<HTMLInputElement>("#wrap .task-card input.inptext")!;
     const q = Number(text.closest(".task-card")!.id.slice(1));
@@ -62,12 +67,45 @@ describe("SignalTracker", () => {
       paste_count: 1,
       copy_count: 1,
       answer_events: [
+        { at: 0, question: 1 },
         { at: 8500, question: 1 },
         { at: 11500, question: q }
       ]
     });
     expect(events).toEqual(expect.arrayContaining(["hidden", "return", "blur", "paste", "copy", "answer"]));
     expect(integritySignalsSchema.safeParse(snap).success).toBe(true);
+  });
+
+  it("counts time away only from the first answer", () => {
+    const { tracker, advance } = setup();
+    current = tracker;
+    visibility = "hidden";
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("blur"));
+    document.dispatchEvent(new Event("paste"));
+    advance(600_000);
+    visibility = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    answer(1);
+    expect(tracker.snapshot()).toMatchObject({ hidden_count: 0, hidden_ms: 0, blur_count: 0, blur_ms: 0, paste_count: 1 });
+
+    visibility = "hidden";
+    document.dispatchEvent(new Event("visibilitychange"));
+    advance(4000);
+    answer(1); // later answers never reset anything
+    expect(tracker.snapshot()).toMatchObject({ hidden_count: 1, hidden_ms: 4000 });
+  });
+
+  it("keeps counting when the page is hidden at the first answer", () => {
+    visibility = "hidden";
+    const { tracker, advance } = setup();
+    current = tracker;
+    window.dispatchEvent(new Event("blur"));
+    advance(600_000);
+    answer(1);
+    advance(3000);
+    expect(tracker.snapshot()).toMatchObject({ hidden_count: 1, hidden_ms: 3000, blur_count: 1, blur_ms: 3000 });
   });
 
   it("ignores changes outside test cards", () => {

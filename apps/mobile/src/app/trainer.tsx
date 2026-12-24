@@ -14,7 +14,7 @@ import { TRACKER_PAGE_JS, TRACKER_XHR_JS } from "@/trainer/generated/bundles";
 import { isTrainerUrl, parsePageMessage } from "@/trainer/protocol";
 import { useTrainer, type TrainerState } from "@/trainer/use-trainer";
 import { ZNO_HOME } from "@/lib/subjects";
-import { goBack } from "@/lib/links";
+import { goBack, goHome } from "@/lib/links";
 
 /**
  * In-app trainer: zno.osvita.ua in a WebView with the NMT Arena tracker injected (the mobile
@@ -26,13 +26,12 @@ export default function TrainerScreen() {
   const startUrl = params.url && isTrainerUrl(params.url) ? params.url : ZNO_HOME;
   const insets = useSafeAreaInsets();
   const c = useColors();
-  const { session, refreshMe } = useAuth();
+  const { session } = useAuth();
   const web = useRef<WebView>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
-  const { state, onPageMessage, dismissResult } = useTrainer(Boolean(session), () => {
+  const { state, onPageMessage, dismissResult, retry } = useTrainer(session?.user.id ?? null, () => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-    void refreshMe();
   });
 
   function allowNavigation(request: ShouldStartLoadRequest) {
@@ -61,7 +60,7 @@ export default function TrainerScreen() {
           <Icon name="refresh" size={22} />
         </Pressable>
       </Row>
-      <Hud state={state} />
+      <Hud state={state} onRetry={retry} />
       <View style={{ flex: 1 }}>
         <WebView
           ref={web}
@@ -103,7 +102,7 @@ export default function TrainerScreen() {
   );
 }
 
-function Hud({ state }: { state: TrainerState }) {
+function Hud({ state, onRetry }: { state: TrainerState; onRetry: () => void }) {
   const c = useColors();
   const [now, setNow] = useState(() => Date.now());
   const ticking = state.phase === "active" && state.startedAt !== null;
@@ -127,6 +126,7 @@ function Hud({ state }: { state: TrainerState }) {
     starting: { label: "Старт…", color: c.sky },
     active: { label: "Тест триває", color: c.accent },
     sending: { label: "Надсилаю…", color: c.sky },
+    unsent: { label: "Не надіслано", color: c.amber },
     done: { label: "Завершено", color: c.accent },
     error: { label: "Помилка", color: c.danger }
   };
@@ -147,6 +147,7 @@ function Hud({ state }: { state: TrainerState }) {
       </Row>
       {state.message ? <Text variant="small">{state.message}</Text> : null}
       {state.phase === "login" ? <Button title="Увійти" small onPress={() => router.push("/login")} /> : null}
+      {state.phase === "unsent" ? <Button title="Надіслати ще раз" small onPress={onRetry} /> : null}
     </View>
   );
 }
@@ -179,7 +180,7 @@ function ResultSheet({ state, onClose, bottom }: { state: TrainerState; onClose:
         {r.badges_earned.length ? <Text style={{ fontWeight: "800" }}>Нові бейджі: {r.badges_earned.map(badgeLabel).join(", ")}</Text> : null}
         {typeof r.new_coin_balance === "number" ? <Text variant="small">Баланс: ₴ {fmt(r.new_coin_balance)} · усього {fmt(r.new_total_xp)} XP</Text> : null}
         <Button title="Ще тест" icon="refresh" onPress={onClose} />
-        <Button title="На головну" variant="secondary" onPress={() => (router.canDismiss() ? router.dismissTo("/") : router.replace("/"))} />
+        <Button title="На головну" variant="secondary" onPress={goHome} />
       </View>
     </Modal>
   );

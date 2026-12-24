@@ -72,6 +72,9 @@ check gateway http://127.0.0.1:8110/health
 check auth    http://127.0.0.1:8110/auth/v1/health
 check web     http://127.0.0.1:3110/api/health
 
+if remote "$NMT_COMPOSE logs auth 2>&1 | grep -q 'captcha stays off'"; then
+  echo "!! captcha is OFF: set TURNSTILE_SECRET_KEY and NEXT_PUBLIC_TURNSTILE_SITE_KEY in .env.production" >&2
+fi
 remote "$NMT_COMPOSE ps"
 remote "docker image prune -f >/dev/null"
 if [ "$fail" -ne 0 ]; then

@@ -27,7 +27,7 @@ export async function POST(request: Request) {
         date,
         subject_id: idBySlug.get(subject.slug) ?? null,
         title_ua: `Щоденний виклик: ${subject.nameUa}`,
-        description_ua: `Набери 70%+ у тесті з предмета «${subject.nameUa}» та забери бонус XP. Перший переможець отримує ще +50 XP.`,
+        description_ua: `Набери 70%+ у тесті з предмета «${subject.nameUa}» (від 10 завдань) та забери бонус XP. Перший переможець отримує ще +50 XP.`,
         min_score_percent: 70,
         xp_reward: 100,
         bonus_xp_for_first: 50

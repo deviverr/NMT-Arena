@@ -1,4 +1,6 @@
 import { browser } from "wxt/browser";
+import { SUBMIT_RETRY_DELAYS } from "@nmt-arena/zno-tracker";
+import type { LastResult, Message, SubmitReply } from "../lib/messages";
 import { send } from "../lib/runtime";
 import { isXhrResultMessage } from "../lib/xhr";
 import { parseZnoResult, parseZnoXhrResult, type ZnoResult } from "./detector";
@@ -8,7 +10,6 @@ import { looksLikeTestPage, parseTestPage } from "./testPage";
 
 const NUDGE = "Повернись до тесту — відволікання зменшує XP";
 const RESULT_DEBOUNCE_MS = 500;
-const SUBMIT_RETRY_DELAYS = [3000, 10000];
 
 export function runZnoContent(doc: Document = document, win: Window = window) {
   const url = win.location.href;
@@ -45,6 +46,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
   let starting = false;
   let startTerminal = false;
   let latched = false;
+  let answered = false;
 
   hud.setState("active");
   hud.setStarted(Date.now());
@@ -53,6 +55,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
     if (latched) return;
     switch (kind) {
       case "return":
+        if (!answered) break; // time away counts from the first answer
         hud.nudge(NUDGE);
         hud.setIntegrity("warn", "Було відволікання");
         break;
@@ -65,6 +68,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
         hud.setIntegrity("bad", "ШІ-розширення");
         break;
       case "answer":
+        answered = true;
         if (!attempt && !starting && !startTerminal) void start();
         break;
       default:
@@ -154,33 +158,65 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
     }
     hud.setState("sending");
     hud.showMessage(`Результат: ${result.score} з ${result.total_questions}. Надсилаю…`);
-    const payload = {
-      type: "attempt:submit" as const,
+    await deliver({
+      type: "attempt:submit",
       attempt_id: attempt.id,
       score: result.score,
       total_questions: result.total_questions,
       subject_slug: result.subject_slug,
       client_time_spent_seconds: Math.round((Date.now() - attempt.startedAt) / 1000),
       signals: tracker.snapshot()
-    };
+    });
+  }
+
+  async function deliver(payload: Extract<Message, { type: "attempt:submit" }>) {
+    let reply: SubmitReply | null = null;
     for (let i = 0; i <= SUBMIT_RETRY_DELAYS.length; i += 1) {
-      const reply = await send(payload);
+      reply = await send(payload);
       if (reply?.ok) {
         hud.showResult(reply.result);
         return;
       }
-      if (reply && reply.terminal) {
-        hud.setState("finished");
-        if (reply.reason === "not_connected") hud.showLogin();
-        else hud.showMessage(`Не вдалося зберегти результат: ${reply.message}`);
+      if (reply?.terminal) {
+        showFailure(reply.message);
         return;
       }
+      if (reply?.reason === "not_connected") break; // resending is pointless until the user signs in
       const delay = SUBMIT_RETRY_DELAYS[i];
       if (delay === undefined) break;
       hud.showMessage("Проблема зі зв’язком, пробую ще раз…");
       await new Promise((r) => setTimeout(r, delay));
     }
+
+    // The background keeps the result and resends it later (sign-in, next test, browser start): show that outcome here too.
+    const onSettled = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      const last = area === "local" ? (changes.lastResult?.newValue as LastResult | undefined) : undefined;
+      if (last?.attempt_id !== payload.attempt_id) return;
+      browser.storage.onChanged.removeListener(onSettled);
+      if (last.result) hud.showResult(last.result);
+      else showFailure(last.error ?? "помилка");
+    };
+    browser.storage.onChanged.addListener(onSettled);
+    hud.setState("unsent");
+    if (reply?.reason === "not_connected") {
+      hud.showLogin();
+      return;
+    }
+    hud.showRetry(
+      reply?.saved
+        ? "Результат збережено, але ще не надіслано. Спробуємо знову автоматично протягом 6 годин."
+        : "Не вдалося зберегти результат. Не закривай сторінку й спробуй ще раз.",
+      () => {
+        browser.storage.onChanged.removeListener(onSettled);
+        hud.setState("sending");
+        hud.showMessage("Надсилаю результат…");
+        void deliver(payload);
+      }
+    );
+  }
+
+  function showFailure(message: string) {
     hud.setState("finished");
-    hud.showMessage("Не вдалося зберегти результат. Перевір інтернет-з’єднання.");
+    hud.showMessage(`Не вдалося зберегти результат: ${message}`);
   }
 }

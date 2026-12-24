@@ -98,4 +98,15 @@ describe("ArenaHUD (beta look + fair-play indicators)", () => {
     root.querySelector<HTMLButtonElement>(".btn")!.click();
     expect(onLogin).toHaveBeenCalled();
   });
+
+  it("offers a retry for an unsent result", () => {
+    const { hud, root } = mountHud();
+    const onRetry = vi.fn();
+    hud.setState("unsent");
+    hud.showRetry("Результат збережено", onRetry);
+    expect(text(root, ".status")).toBe("Результат ще не надіслано");
+    expect(text(root, ".btn")).toBe("Надіслати ще раз");
+    root.querySelector<HTMLButtonElement>(".btn")!.click();
+    expect(onRetry).toHaveBeenCalled();
+  });
 });

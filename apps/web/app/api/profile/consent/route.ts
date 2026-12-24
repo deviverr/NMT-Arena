@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { TERMS_VERSION, consentSchema, isAutoUsername, mayBeUnderConsentAge } from "@nmt-arena/shared";
+import { TERMS_VERSION, consentSchema, isAutoUsername, mayBeUnderConsentAge, usernameLike } from "@nmt-arena/shared";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { getRequestUser } from "@/lib/auth/request";
 import { getSiteOrigin } from "@/lib/env";
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
         const { data: taken, error: takenError } = await service
           .from("profiles")
           .select("id")
-          .ilike("username", username.replace(/_/g, "\\_"))
+          .ilike("username", usernameLike(username))
           .neq("id", user.id)
           .limit(1);
         if (takenError) throw takenError;

@@ -1,5 +1,6 @@
 -- Release hardening after the pre-release security and correctness reviews.
--- Forward-only. Doesn't rewrite existing user rows; the previous web image keeps working with it.
+-- Forward-only. Doesn't rewrite existing user rows. The previous web image works with it, except
+-- that it reads groups.invite_code directly: deploy/rollback.sh grants that column back.
 
 set local client_min_messages = warning;
 
@@ -97,10 +98,46 @@ revoke select (discord_username, instagram_handle, telegram_handle, show_socials
 revoke select on groups from anon, authenticated;
 grant select (id, name, description, owner_id, group_type, avatar_url, privacy, join_mode, member_count, created_at)
   on groups to anon, authenticated;
+-- No screen sets a group picture; without this one request could store megabytes.
+revoke insert (avatar_url), update (avatar_url) on groups from authenticated;
+
+-- Anti-cheat marks of other people are for admins only (they read them with the service role).
+revoke select (is_flagged, review_status, integrity_score) on test_sessions from anon, authenticated;
+create or replace view active_sanctions with (security_invoker = false) as
+  select id, user_id, kind, null::text as reason, starts_at, expires_at
+  from user_sanctions
+  where revoked_at is null and starts_at <= now() and (expires_at is null or expires_at > now())
+    and kind in ('ai_suspect', 'cheating');
+
+-- A shadow ban stays invisible to the banned user (the data export already hides it).
+drop policy if exists "Users read own sanctions" on user_sanctions;
+create policy "Users read own sanctions" on user_sanctions for select
+  using (auth.uid() = user_id and kind <> 'shadow_ban');
+create or replace function public.get_my_profile() returns setof profiles
+language sql stable security definer set search_path = public as $$
+  select (jsonb_populate_record(p, '{"shadow_banned": false}'::jsonb)).* from profiles p where p.id = auth.uid()
+$$;
+
+-- "Unusually fast" compares with the median of people: one person's repeated runs count once.
+create or replace function public.test_duration_stats(p_test_key text, p_exclude_user uuid default null)
+returns table (sessions bigint, median_seconds numeric)
+language sql stable security definer set search_path = public as $$
+  select count(*)::bigint,
+         coalesce(percentile_cont(0.5) within group (order by seconds), 0)::numeric
+  from (
+    select percentile_cont(0.5) within group (order by time_spent_seconds) as seconds
+    from test_sessions
+    where test_key = p_test_key
+      and is_flagged = false
+      and review_status in ('ok', 'cleared')
+      and (p_exclude_user is null or user_id <> p_exclude_user)
+    group by user_id
+  ) per_user
+$$;
 
 -- ---------------------------------------------------------------------------
--- 3. Size limits for text that clients write directly. Checked on change only, so existing
---    long values never block XP or streak updates of the same row.
+-- 3. Size limits for text that clients write directly. A write of another
+--    column is not checked, so existing long values never block XP or streak updates of the same row.
 -- ---------------------------------------------------------------------------
 create or replace function private.is_allowed_avatar(p_url text) returns boolean
 language sql immutable set search_path = public as $$
@@ -136,6 +173,12 @@ begin
   then
     raise exception 'profile field is too long' using errcode = '22001';
   end if;
+  -- Control and text-direction characters could forge how a name looks in the rankings.
+  if new.display_name is distinct from old.display_name and new.display_name is not null
+    and (trim(new.display_name) = '' or new.display_name ~ U&'[\0001-\001F\007F\200B-\200F\202A-\202E\2066-\2069]')
+  then
+    raise exception 'display name is not allowed' using errcode = '22023';
+  end if;
   if new.avatar_url is distinct from old.avatar_url and not private.is_allowed_avatar(new.avatar_url) then
     raise exception 'avatar is not allowed' using errcode = '22023';
   end if;
@@ -151,6 +194,12 @@ create trigger profile_text_guard_trg
 create or replace function public.group_text_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  if tg_op = 'INSERT' and new.owner_id is not null then
+    perform 1 from profiles where id = new.owner_id for update;
+    if (select count(*) from groups where owner_id = new.owner_id) >= 20 then
+      raise exception 'too many groups' using errcode = '54000';
+    end if;
+  end if;
   if length(trim(new.name)) not between 2 and 60 or length(new.description) > 240 then
     raise exception 'group text has a wrong length' using errcode = '22001';
   end if;
@@ -264,7 +313,8 @@ begin
 end;
 $$;
 
--- Returns 'refunded' | 'already_done' | 'not_paid' | 'not_found'. Coins already spent stay spent
+-- Returns 'refunded' | 'already_done' | 'not_found'. An order refunded before it was granted is
+-- closed, so a late "paid" callback gives nothing. Coins already spent stay spent
 -- (the balance never goes below zero).
 create or replace function public.refund_purchase(p_order_id text) returns text
 language plpgsql security definer set search_path = public as $$
@@ -276,9 +326,9 @@ begin
   select * into p from purchases where liqpay_order_id = p_order_id for update;
   if not found then return 'not_found'; end if;
   if p.status = 'refunded' then return 'already_done'; end if;
-  if p.status <> 'paid' then return 'not_paid'; end if;
 
   update purchases set status = 'refunded', refunded_at = now() where id = p.id;
+  if p.status <> 'paid' then return 'refunded'; end if;
   if p.kind = 'backpack' then
     select coin_balance into v_balance from profiles where id = p.user_id for update;
     v_take := least(coalesce(v_balance, 0), coalesce(p.coin_amount, 0));
@@ -287,7 +337,11 @@ begin
       insert into coin_events (user_id, amount, reason) values (p.user_id, -v_take, 'purchase_refund');
     end if;
   elsif p.kind = 'cosmetic' then
-    delete from user_cosmetics where user_id = p.user_id and cosmetic_id = p.ref_id and source = 'purchase_money';
+    -- Paid twice for one item and got one payment back: the other payment still covers it.
+    delete from user_cosmetics c
+    where c.user_id = p.user_id and c.cosmetic_id = p.ref_id and c.source = 'purchase_money'
+      and not exists (select 1 from purchases o where o.user_id = p.user_id and o.kind = 'cosmetic'
+                      and o.ref_id = p.ref_id and o.status = 'paid');
     if found then
       update profile_loadout set
         avatar_frame_id = nullif(avatar_frame_id, p.ref_id),

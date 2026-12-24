@@ -71,7 +71,7 @@ DNS (all **Proxied**, orange cloud):
   - Cache everything, edge TTL 1 year: `nmt-arena.fun` path starts with `/_next/static/` (content-hashed).
   - Leave HTML at default (Next.js sends its own `Cache-Control`).
 - Security / WAF suggestions (free plan):
-  - Rate limiting rule: `api.nmt-arena.fun` + URI path starts with `/auth/v1/token` or `/auth/v1/signup` or `/auth/v1/recover` -> 20 req / 1 min per IP -> Block 10 min.
+  - Rate limiting rule: `api.nmt-arena.fun` + URI path starts with `/auth/v1/token` or `/auth/v1/signup` or `/auth/v1/recover` or `/auth/v1/verify` -> 20 req / 1 min per IP -> Block 10 min.
   - Rate limiting rule: `nmt-arena.fun` + path `/api/` -> 120 req / 1 min per IP -> Managed challenge.
   - Custom rule: block `api.nmt-arena.fun` path starting `/auth/v1/admin` (defence in depth; origin also 403s).
   - Bot Fight Mode: **off** for `api.` if it ever challenges the extension (extensions cannot solve challenges). Prefer a custom rule "skip" for `api.nmt-arena.fun`.

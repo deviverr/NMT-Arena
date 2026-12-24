@@ -9,6 +9,19 @@ WebBrowser.maybeCompleteAuthSession();
 
 export const authRedirectUrl = () => Linking.createURL("auth-callback");
 
+let lastExchange: { code: string; done: Promise<void> } | null = null;
+
+/** On Android one redirect reaches both the auth session and the /auth-callback route, but a code works only once. */
+function exchangeOnce(code: string): Promise<void> {
+  if (lastExchange?.code !== code) {
+    const done = supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+      if (error) throw error;
+    });
+    lastExchange = { code, done };
+  }
+  return lastExchange.done;
+}
+
 /** Exchanges the PKCE `code` from an OAuth / email-link redirect for a session. */
 export async function completeAuthRedirect(url: string): Promise<boolean> {
   const parsed = Linking.parse(url);
@@ -17,8 +30,7 @@ export async function completeAuthRedirect(url: string): Promise<boolean> {
   if (error) throw new Error(error);
   const code = typeof params.code === "string" ? params.code : null;
   if (!code) return false;
-  const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-  if (exchangeError) throw exchangeError;
+  await exchangeOnce(code);
   return true;
 }
 

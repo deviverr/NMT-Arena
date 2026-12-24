@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Share, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { badges, getBadgeProgress, rankProgress } from "@nmt-arena/shared";
+import { badges, getBadgeProgress, rankProgress, usernameLike } from "@nmt-arena/shared";
 import { Avatar, Button, Card, Chip, Empty, ErrorBox, Loading, Notice, ProgressBar, Row, Screen, Stat, Text } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -18,7 +18,7 @@ async function loadProfile(username: string, myId: string | null) {
   const { data: profile, error } = await supabase
     .from("profiles")
     .select("id, username, display_name, avatar_url, bio, school, city, total_xp, current_rank, current_streak, longest_streak, tests_completed, supporter_until")
-    .ilike("username", username)
+    .ilike("username", usernameLike(username))
     .maybeSingle();
   if (error) throw error;
   if (!profile) return null;
