@@ -48,6 +48,8 @@ fi
 echo "==> build + up (on server)"
 remote "docker image inspect nmt-arena-web:latest >/dev/null 2>&1 && docker image tag nmt-arena-web:latest nmt-arena-web:previous || true"
 remote "$NMT_COMPOSE up -d --build --remove-orphans"
+# Compose does not notice edits inside a mounted file, so the gateway would keep its old limits.
+remote "$NMT_COMPOSE restart gateway"
 
 echo "==> db-init result"
 for _ in $(seq 1 60); do
