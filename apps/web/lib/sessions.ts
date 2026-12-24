@@ -203,8 +203,9 @@ async function processOne(
   if (storedId) return savedResult(service, userId, storedId, now);
   if (attempt.consumed_at) {
     // Consumed but nothing stored: another request is at it, or the server stopped halfway.
+    // 503, not 409: the extension and the app give up on a 409 but keep resending after a 5xx.
     if (now.getTime() - new Date(attempt.consumed_at).getTime() < STUCK_AFTER_MS) {
-      return { ok: false, status: 409, error: "Цю спробу вже обробляємо." };
+      return { ok: false, status: 503, error: "Результат ще обробляється, спробуй за хвилину." };
     }
     const { error } = await service
       .from("test_attempts")
@@ -229,7 +230,7 @@ async function processOne(
     .select("id")
     .maybeSingle();
   if (consumeError) throw consumeError;
-  if (!consumed) return { ok: false, status: 409, error: "Цю спробу вже обробляємо." };
+  if (!consumed) return { ok: false, status: 503, error: "Результат ще обробляється, спробуй за хвилину." };
 
   try {
     return await scoreAndStore(service, userId, payload, attempt.test_key, startedAt, now);
@@ -408,10 +409,19 @@ async function scoreAndStore(
     serverSeconds,
     minSeconds,
     integrityScore: verdict.score,
-    overlapping
+    overlapping,
+    onZeroXp: () => markXpDone(service, session.id, integrityJson)
   });
   await markApplied(service, session.id, integrityJson);
   return outcome;
+}
+
+async function markXpDone(service: ServiceClient, sessionId: string, integrity: object) {
+  const { error } = await service
+    .from("test_sessions")
+    .update({ integrity: { ...integrity, xp_done: true } as unknown as Json })
+    .eq("id", sessionId);
+  if (error) throw error;
 }
 
 async function markApplied(service: ServiceClient, sessionId: string, integrity: object) {
@@ -464,7 +474,7 @@ async function overlapsOtherTests(service: ServiceClient, userId: string, starte
   });
 }
 
-type StoredIntegrity = { status?: IntegrityVerdict["status"]; reasons?: string[]; applied?: boolean; xp_to_award?: number };
+type StoredIntegrity = { status?: IntegrityVerdict["status"]; reasons?: string[]; applied?: boolean; xp_done?: boolean; xp_to_award?: number };
 
 /**
  * The first request stored the session but failed before awarding anything: award now.
@@ -473,17 +483,17 @@ type StoredIntegrity = { status?: IntegrityVerdict["status"]; reasons?: string[]
 async function finishInterrupted(service: ServiceClient, userId: string, sessionId: string, now: Date): Promise<SessionOutcome | null> {
   const { data: row, error } = await service
     .from("test_sessions")
-    .select("integrity, integrity_score, subject_id, score_percent, total_questions, time_spent_seconds, test_key, subjects(slug)")
+    .select("integrity, integrity_score, review_status, subject_id, score_percent, total_questions, time_spent_seconds, test_key, subjects(slug)")
     .eq("id", sessionId)
     .eq("user_id", userId)
     .single();
   if (error) throw error;
   const saved = (row.integrity ?? {}) as StoredIntegrity;
-  if (saved.applied !== false || !saved.status || saved.status === "voided") return null;
+  if (saved.applied !== false || !saved.status || saved.status === "voided" || row.review_status === "cheating") return null;
   const { count, error: xpError } = await service.from("xp_events").select("id", { count: "exact", head: true }).eq("session_id", sessionId);
   if (xpError) throw xpError;
-  if ((count ?? 0) > 0) {
-    // XP is there, a later step failed. Repeating the steps could count some of them twice.
+  if ((count ?? 0) > 0 || saved.xp_done) {
+    // The XP step is done, a later one failed. Repeating the steps could count some of them twice.
     console.error(`[sessions] ${sessionId} was interrupted after XP was awarded`);
     return null;
   }
@@ -507,7 +517,8 @@ async function finishInterrupted(service: ServiceClient, userId: string, session
     serverSeconds: row.time_spent_seconds,
     minSeconds: dynamic ? dynamicMinSeconds(row.total_questions) : defaultMinSeconds(row.total_questions),
     integrityScore: Number(row.integrity_score ?? 0),
-    overlapping: false
+    overlapping: false,
+    onZeroXp: () => markXpDone(service, sessionId, saved)
   });
   await markApplied(service, sessionId, saved);
   return outcome;
@@ -611,6 +622,7 @@ type SideEffectInput = {
   minSeconds: number;
   integrityScore: number;
   overlapping: boolean;
+  onZeroXp: () => Promise<void>;
 };
 
 async function applySideEffects(service: ServiceClient, input: SideEffectInput): Promise<SessionOutcome> {
@@ -634,6 +646,9 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
         if (error) throw error;
       }
     }
+
+    // Zero XP leaves no xp_events row, so note that this step is done (see finishInterrupted).
+    if (xpEarned === 0) await input.onZeroXp();
 
     // 2. Coins (гривеньки)
     const coins = coinsForSession({

@@ -102,7 +102,7 @@ grant select (id, name, description, owner_id, group_type, avatar_url, privacy, 
 revoke insert (avatar_url), update (avatar_url) on groups from authenticated;
 
 -- Anti-cheat marks of other people are for admins only (they read them with the service role).
-revoke select (is_flagged, review_status, integrity_score) on test_sessions from anon, authenticated;
+revoke select (is_flagged, review_status, integrity_score, xp_multiplier) on test_sessions from anon, authenticated;
 create or replace view active_sanctions with (security_invoker = false) as
   select id, user_id, kind, null::text as reason, starts_at, expires_at
   from user_sanctions
@@ -146,12 +146,21 @@ language sql immutable set search_path = public as $$
     or (length(p_url) <= 500 and p_url ~ '^https://(api\.nmt-arena\.fun|lh3\.googleusercontent\.com|cdn\.discordapp\.com)/')
 $$;
 
+-- Control, invisible and text-direction characters could forge or hide a name in the rankings.
+-- U+200D stays allowed inside a name (joined emoji), but a name needs something visible.
+create or replace function private.is_allowed_name(p_name text) returns boolean
+language sql immutable set search_path = public as $$
+  select p_name !~ U&'[\0001-\001F\007F-\009F\200B\200C\200E\200F\2028-\202E\2060-\2069\FEFF]'
+    and regexp_replace(p_name, U&'[\\s\00A0\00AD\034F\115F\1160\17B4\17B5\180B-\180E\2000-\200D\202F\205F\2800\3000\3164\FE00-\FE0F\FFA0]', '', 'g') <> ''
+$$;
+
 create or replace function public.profile_text_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
     -- Values come from sign-up metadata: trim them rather than block the sign-up.
     new.display_name := left(new.display_name, 60);
+    if not private.is_allowed_name(new.display_name) then new.display_name := new.username; end if;
     new.bio := left(new.bio, 240);
     new.school := left(new.school, 120);
     new.college := left(new.college, 120);
@@ -173,10 +182,7 @@ begin
   then
     raise exception 'profile field is too long' using errcode = '22001';
   end if;
-  -- Control and text-direction characters could forge how a name looks in the rankings.
-  if new.display_name is distinct from old.display_name and new.display_name is not null
-    and (trim(new.display_name) = '' or new.display_name ~ U&'[\0001-\001F\007F\200B-\200F\202A-\202E\2066-\2069]')
-  then
+  if new.display_name is distinct from old.display_name and not private.is_allowed_name(new.display_name) then
     raise exception 'display name is not allowed' using errcode = '22023';
   end if;
   if new.avatar_url is distinct from old.avatar_url and not private.is_allowed_avatar(new.avatar_url) then

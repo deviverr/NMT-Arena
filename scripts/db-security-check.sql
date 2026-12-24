@@ -353,10 +353,14 @@ select pg_temp.chk('blank display name', 'authenticated', '00000000-0000-4000-a0
   $$update profiles set display_name = '   ' where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22023']);
 select pg_temp.chk('right-to-left override in the name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
   $$update profiles set display_name = U&'abc\202Exyz' where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22023']);
+select pg_temp.chk('invisible display name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set display_name = U&'\3164\200D' where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22023']);
+select pg_temp.chk('joined emoji in the name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set display_name = U&'Оля \+01F469\200D\+01F4BB' where id = '00000000-0000-4000-a000-00000000000a'$$, 'rows');
 select pg_temp.chk('normal display name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
   $$update profiles set display_name = 'Олена Їжак-О''Коннор 💚' where id = '00000000-0000-4000-a000-00000000000a'$$, 'rows');
 select pg_temp.chk('read test_sessions.' || col, 'authenticated', '00000000-0000-4000-a000-00000000000a', format('select %I from test_sessions', col), 'denied')
-from (values ('is_flagged'), ('review_status'), ('integrity_score')) as v(col);
+from (values ('is_flagged'), ('review_status'), ('integrity_score'), ('xp_multiplier')) as v(col);
 insert into user_sanctions (user_id, kind, reason) values ('00000000-0000-4000-a000-00000000000a', 'shadow_ban', 'secret note');
 update profiles set shadow_banned = true where id = '00000000-0000-4000-a000-00000000000a';
 select pg_temp.chk('see own shadow ban', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$select 1 from user_sanctions where kind = 'shadow_ban'$$, 'no_rows');
@@ -377,6 +381,12 @@ values ('00000000-0000-4000-a000-00000000000c', 'taras.shevchenko.2009@example.t
 select pg_temp.assert('OAuth sign-up gets a neutral public profile',
   (select username ~ '^user_[0-9a-f]{8}$' and display_name = username and avatar_url is null
    from profiles where id = '00000000-0000-4000-a000-00000000000c'));
+
+insert into auth.users (id, email, aud, role, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-4000-a000-00000000000d', 'rlo@example.test', 'authenticated', 'authenticated',
+  jsonb_build_object('username', 'secchk_rlo', 'display_name', U&'abc\202Exyz'), now(), now());
+select pg_temp.assert('a forged name at sign-up falls back to the username',
+  (select display_name = username and username = 'secchk_rlo' from profiles where id = '00000000-0000-4000-a000-00000000000d'));
 
 -- Test registry: one voter decides nothing, three agreeing users do.
 select public.observe_test('00000000-0000-4000-a000-00000000000a', 'secchk/1', 1, 5, 'SPAM');

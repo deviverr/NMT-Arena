@@ -13,10 +13,31 @@ export function tooManyRequests(retryAfterSeconds: number, headers?: HeadersInit
   return NextResponse.json({ error: "Забагато запитів, спробуйте трохи пізніше" }, { status: 429, headers: h });
 }
 
-/** Parses a JSON body; returns undefined on malformed JSON. */
+/** Largest request body the JSON routes need is about 30 KB (a test with 600 answer events). */
+const MAX_JSON_BYTES = 128 * 1024;
+
+/**
+ * Parses a JSON body; returns undefined when it is malformed or too large. The cap matters:
+ * validating a list of millions of wrong items would use up the server's memory.
+ */
 export async function readJson(request: Request): Promise<unknown> {
   try {
-    return await request.json();
+    if (Number(request.headers.get("content-length") ?? 0) > MAX_JSON_BYTES) return undefined;
+    const reader = request.body?.getReader();
+    if (!reader) return undefined;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_JSON_BYTES) {
+        await reader.cancel();
+        return undefined;
+      }
+      chunks.push(value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     return undefined;
   }

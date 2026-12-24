@@ -148,7 +148,7 @@ try {
   const ivan = await signUp("ivan");
   const cut = await start(ivan);
   await patch(`test_attempts?id=eq.${cut.body.attempt_id}`, { started_at: new Date(Date.now() - 20 * 60_000).toISOString(), consumed_at: new Date().toISOString() });
-  check("a result being processed answers 409", (await submit(ivan, cut.body.attempt_id)).status === 409);
+  check("a result being processed answers 503, so clients keep it", (await submit(ivan, cut.body.attempt_id)).status === 503);
   await patch(`test_attempts?id=eq.${cut.body.attempt_id}`, { consumed_at: new Date(Date.now() - 5 * 60_000).toISOString() });
   const rescued = await submit(ivan, cut.body.attempt_id);
   check("an abandoned attempt can be sent again", rescued.status === 200 && rescued.body.xp_earned > 0, rescued);

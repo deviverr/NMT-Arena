@@ -43,7 +43,9 @@ export async function POST(request: Request) {
         if (result !== "not_found") return NextResponse.json({ ok: true, result });
       }
       console.error(`[webhooks/revenuecat] refund for an unknown order ${refundIds.join(" / ")}`);
-      return NextResponse.json({ ok: true, ignored: "unknown order" });
+      if (event.environment === "SANDBOX") return NextResponse.json({ ok: true, ignored: "unknown order" });
+      // The purchase event may still be on its way: an error makes RevenueCat send the refund again later.
+      return NextResponse.json({ error: "unknown order" }, { status: 503 });
     } catch (error) {
       return serverError("webhooks/revenuecat", error);
     }

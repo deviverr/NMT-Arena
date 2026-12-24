@@ -84,7 +84,7 @@ export default async function DuelsPage({ searchParams }: { searchParams: Promis
       <section className="arena-card">
         <h2 className="text-2xl font-black">Активні</h2>
         {active.length === 0 ? (
-          <p className="mt-3 text-muted">Немає активних дуелей. Проходь тест із потрібного предмета, щоб зарахувати результат.</p>
+          <p className="mt-3 text-muted">Немає активних дуелей. Проходь тест із потрібного предмета (від 10 завдань), щоб зарахувати результат.</p>
         ) : (
           <ul className="mt-4 space-y-2">
             {active.map((d) => (
