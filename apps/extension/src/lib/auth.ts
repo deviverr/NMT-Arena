@@ -3,6 +3,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./config";
 import { getStore, removeStore, setStore } from "./storage";
 
 const REFRESH_MARGIN_S = 60;
+const REFRESH_FAILED = "Немає зв’язку із сервером входу. Спробуй ще раз.";
 let refreshing: Promise<ExtensionSession | null> | null = null;
 
 export class HttpError extends Error {
@@ -25,7 +26,10 @@ export async function clearSession() {
   await removeStore("session", "me", "dashboard");
 }
 
-/** Returns a session whose access token is valid for at least 60s, refreshing if needed. */
+/**
+ * Returns a session whose access token is valid for at least 60s, refreshing if needed.
+ * null = not connected; throws a retryable HttpError when the refresh failed but the session is still stored.
+ */
 export async function getFreshSession(force = false): Promise<ExtensionSession | null> {
   const session = await getStore("session");
   if (!session) return null;
@@ -50,13 +54,13 @@ async function refresh(session: ExtensionSession): Promise<ExtensionSession | nu
       body: JSON.stringify({ refresh_token: session.refresh_token })
     });
   } catch {
-    return null; // offline: keep the stored session, try again later
+    throw new HttpError(503, REFRESH_FAILED); // offline: keep the stored session, try again later
   }
   if (response.status === 400 || response.status === 401 || response.status === 403) {
     await clearSession(); // refresh token revoked/expired → disconnected
     return null;
   }
-  if (!response.ok) return null;
+  if (!response.ok) throw new HttpError(503, REFRESH_FAILED); // 429 / 5xx: the session is still good
   const data = (await response.json().catch(() => null)) as {
     access_token?: string;
     refresh_token?: string;
@@ -64,7 +68,7 @@ async function refresh(session: ExtensionSession): Promise<ExtensionSession | nu
     expires_in?: number;
     user?: { id?: string };
   } | null;
-  if (!data?.access_token || !data.refresh_token) return null;
+  if (!data?.access_token || !data.refresh_token) throw new HttpError(503, REFRESH_FAILED);
   const next: ExtensionSession = {
     access_token: data.access_token,
     refresh_token: data.refresh_token,

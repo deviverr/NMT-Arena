@@ -40,6 +40,15 @@ export async function POST(request: Request) {
   }
   if (!purchase) return NextResponse.json({ error: "unknown order" }, { status: 404 });
 
+  if (payload.status === "reversed") {
+    const { error: refundError } = await service.rpc("refund_purchase", { p_order_id: String(payload.order_id) });
+    if (refundError) {
+      console.error("[payments/callback] refund_purchase failed", refundError.message);
+      return NextResponse.json({ error: "server error" }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
+  }
+
   if (!isPaidStatus(payload.status)) {
     // Record the failure but acknowledge the callback.
     await service.from("purchases").update({ status: "failed" }).eq("id", purchase.id).eq("status", "pending");

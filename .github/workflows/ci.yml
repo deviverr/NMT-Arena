@@ -58,6 +58,13 @@ jobs:
       - name: Build web
         run: pnpm build:web
 
+      # Mobile typecheck / lint / tests (incl. the injected trainer tracker) run above via turbo.
+      - name: Validate mobile app config (production)
+        working-directory: apps/mobile
+        env:
+          APP_VARIANT: production
+        run: npx expo config --type public --json > /dev/null
+
       - name: Build extension (all targets)
         working-directory: apps/extension
         # `build` chains every browser target (chrome, firefox, safari, ...). Any extra

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { friendRequestSchema } from "@nmt-arena/shared";
+import { friendRequestSchema, usernameLike } from "@nmt-arena/shared";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/rate-limit";
 import { notify } from "@/lib/notify";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const body = friendRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Некоректний нікнейм" }, { status: 400 });
 
-  const { data: target } = await supabase.from("profiles").select("id").ilike("username", body.data.username).maybeSingle();
+  const { data: target } = await supabase.from("profiles").select("id").ilike("username", usernameLike(body.data.username)).maybeSingle();
   if (!target) return NextResponse.json({ error: "Користувача не знайдено" }, { status: 404 });
   if (target.id === auth.user.id) return NextResponse.json({ error: "Не можна додати себе" }, { status: 400 });
 

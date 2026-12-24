@@ -52,7 +52,7 @@ function loadAdPlacement(client: string, testMode: boolean): Promise<void> {
       s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
       s.setAttribute("data-ad-client", client);
       s.setAttribute("data-ad-frequency-hint", "30s");
-      s.setAttribute("data-tag-for-under-age-of-consent", "1");
+      s.setAttribute("data-tag-for-age-treatment", "1");
       if (testMode) s.setAttribute("data-adbreak-test", "on");
       s.onerror = () => {
         readyPromise = null;
@@ -81,7 +81,7 @@ function loadAdPlacement(client: string, testMode: boolean): Promise<void> {
   return readyPromise;
 }
 
-export type RewardedAdStatus = "idle" | "loading" | "available" | "unavailable" | "showing" | "viewed" | "dismissed";
+export type RewardedAdStatus = "idle" | "loading" | "available" | "unavailable" | "blocked" | "showing" | "viewed" | "dismissed";
 
 /**
  * Probes for a preloaded rewarded ad. `available` only once beforeReward() fired, so the UI
@@ -152,7 +152,8 @@ export function useRewardedAd({
         if (active) probe();
       })
       .catch(() => {
-        if (active) setStatus("unavailable");
+        // adsbygoogle.js failed to load: almost always an ad blocker.
+        if (active) setStatus("blocked");
       });
     return () => {
       active = false;

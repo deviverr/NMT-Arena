@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { calculateCoinBonus, integritySignalsSchema, scoreIntegrity } from "@nmt-arena/shared";
-import { LEGACY_XP_MULTIPLIER, coinsForSession, finalizeVerdict } from "@/lib/sessions";
-import { composeXp } from "@/lib/xp-rules";
+import { coinsForSession, finalizeVerdict, serialPerUser } from "@/lib/sessions";
+import { composeXp, effectiveStreak, fitsInTime } from "@/lib/xp-rules";
 import { balanceAfterReset } from "@/lib/release-reset";
 import { AD_MIN_WATCH_MS, AD_NONCE_TTL_MS, adsensePublisherId, createAdNonce, markNonceUsed, verifyAdNonce } from "@/lib/ads";
 import { bearerMatches, constantTimeEquals } from "@/lib/secure-compare";
 
-const base = { xpAwarded: 200, status: "clean" as const, legacy: false, sanctioned: false, shadowBanned: false };
+const base = { xpAwarded: 200, status: "clean" as const, sanctioned: false, shadowBanned: false };
 
 describe("session XP + coin composition", () => {
   it("clean accepted session: full XP and beta coin formula", () => {
@@ -21,16 +21,10 @@ describe("session XP + coin composition", () => {
     expect(coinsForSession({ ...base, xpAwarded: xp.xp, status: "reduced" })).toBe(calculateCoinBonus(100).total);
   });
 
-  it("voided / sanctioned / shadow-banned / legacy sessions earn zero coins", () => {
+  it("voided / sanctioned / shadow-banned sessions earn zero coins", () => {
     expect(coinsForSession({ ...base, status: "voided" })).toBe(0);
     expect(coinsForSession({ ...base, sanctioned: true })).toBe(0);
     expect(coinsForSession({ ...base, shadowBanned: true })).toBe(0);
-    expect(coinsForSession({ ...base, legacy: true })).toBe(0);
-  });
-
-  it("legacy submissions get 50% XP", () => {
-    const xp = composeXp({ baseXp: 180, integrityStatus: "reduced", integrityMultiplier: LEGACY_XP_MULTIPLIER, priorCompletions7d: 0, hasActiveSanction: false });
-    expect(xp.xp).toBe(90);
   });
 
   it("active sanction halves clean XP; repeats decay", () => {
@@ -49,6 +43,56 @@ describe("session XP + coin composition", () => {
     const adjusted = finalizeVerdict(clean, { questionCountMismatch: true, questionCountVerified: true, statisticalOutlier: false });
     expect(adjusted.verdict.status).toBe("reduced");
     expect(adjusted.review).toBe(true);
+  });
+});
+
+describe("parallel attempts", () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 24, 10, minutes));
+  it("three tests opened together cannot all use the same 20 minutes", () => {
+    const other = { startedAt: at(0), minSeconds: 600 };
+    expect(fitsInTime({ startedAt: at(0), now: at(20), minSeconds: 600, others: [] })).toBe(true);
+    expect(fitsInTime({ startedAt: at(0), now: at(20), minSeconds: 600, others: [other] })).toBe(true);
+    expect(fitsInTime({ startedAt: at(0), now: at(20), minSeconds: 600, others: [other, other] })).toBe(false);
+  });
+  it("two results delivered late, after an outage, both count", () => {
+    expect(fitsInTime({ startedAt: at(25), now: at(59), minSeconds: 600, others: [{ startedAt: at(0), minSeconds: 600 }] })).toBe(true);
+  });
+  it("tests done one after another count even when the attempts touch", () => {
+    // Two topic tests, ~310 s each; the second opened one second before the first was stored.
+    const t0 = Date.UTC(2026, 11, 24, 10, 0);
+    const first = { startedAt: new Date(t0), minSeconds: 300 };
+    expect(fitsInTime({ startedAt: new Date(t0 + 309_000), now: new Date(t0 + 619_000), minSeconds: 300, others: [first] })).toBe(true);
+  });
+  it("voids without a sanction", () => {
+    const clean = { score: 100, status: "clean" as const, multiplier: 1, sanction: false, review: false, reasons: [] };
+    const { verdict } = finalizeVerdict(clean, { questionCountMismatch: false, questionCountVerified: false, statisticalOutlier: false, overlapping: true });
+    expect(verdict).toMatchObject({ status: "voided", multiplier: 0, sanction: false, review: true });
+  });
+  it("runs one user's submissions one by one and survives a failure", async () => {
+    const log: string[] = [];
+    const job = (name: string, ms: number, fail = false) => () =>
+      new Promise<void>((resolve, reject) => {
+        log.push(`${name}+`);
+        setTimeout(() => {
+          log.push(`${name}-`);
+          if (fail) reject(new Error(name));
+          else resolve();
+        }, ms);
+      });
+    await Promise.allSettled([serialPerUser("u", job("a", 15, true)), serialPerUser("u", job("b", 1))]);
+    expect(log).toEqual(["a+", "a-", "b+", "b-"]);
+  });
+});
+
+describe("effective streak", () => {
+  const p = (last: string | null, freezes = 0) => ({ current_streak: 12, last_active_date: last, streak_freezes: freezes });
+  it("keeps a live streak, drops a broken one, honours a freeze", () => {
+    expect(effectiveStreak(p("2026-12-24"), "2026-12-24")).toBe(12);
+    expect(effectiveStreak(p("2026-12-23"), "2026-12-24")).toBe(12);
+    expect(effectiveStreak(p("2026-12-22"), "2026-12-24")).toBe(0);
+    expect(effectiveStreak(p("2026-12-22", 1), "2026-12-24")).toBe(12);
+    expect(effectiveStreak(p("2026-12-01", 1), "2026-12-24")).toBe(0);
+    expect(effectiveStreak(p(null), "2026-12-24")).toBe(0);
   });
 });
 

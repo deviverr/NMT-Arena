@@ -1,0 +1,31 @@
+# Finishes a real zno.osvita.ua test in the trainer and waits for the NMT Arena verdict. Env: APP_ID, OUT.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "НМТ Арена.*"
+    timeout: 90000
+- openLink: nmtarena://trainer?url=https%3A%2F%2Fzno.osvita.ua%2Fmathematics%2F846%2F
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Тест триває|Спробу розпочато.*"
+    timeout: 45000
+- tapOn:
+    text: "Закрити"
+    optional: true
+- tapOn: "22"
+- scrollUntilVisible:
+    element: ".*Завершити тест.*"
+    timeout: 60000
+    visibilityPercentage: 50
+- tapOn: ".*Завершити тест.*"
+- tapOn:
+    text: "OK|Так|Підтвердити|Завершити"
+    optional: true
+- extendedWaitUntil:
+    visible: "На головну|.*Не вдалося зберегти результат.*|Результат не зараховано.*"
+    timeout: 60000
+- takeScreenshot: ${OUT}/20-trainer-result

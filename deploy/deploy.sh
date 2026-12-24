@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy NMT Arena to nekuserver. Run from the Mac, repo root or anywhere:
+# Deploy NMT Arena to the server. Run from the Mac, repo root or anywhere:
 #   deploy/deploy.sh
 # Builds on the server (nothing is built locally). First deploy uploads
 # deploy/.env.production (create it with deploy/generate-secrets.sh, then
@@ -48,6 +48,8 @@ fi
 echo "==> build + up (on server)"
 remote "docker image inspect nmt-arena-web:latest >/dev/null 2>&1 && docker image tag nmt-arena-web:latest nmt-arena-web:previous || true"
 remote "$NMT_COMPOSE up -d --build --remove-orphans"
+# Compose does not notice edits inside a mounted file, so the gateway would keep its old limits.
+remote "$NMT_COMPOSE restart gateway"
 
 echo "==> db-init result"
 for _ in $(seq 1 60); do
@@ -72,6 +74,9 @@ check gateway http://127.0.0.1:8110/health
 check auth    http://127.0.0.1:8110/auth/v1/health
 check web     http://127.0.0.1:3110/api/health
 
+if remote "$NMT_COMPOSE logs auth 2>&1 | grep -q 'captcha stays off'"; then
+  echo "!! captcha is OFF: set TURNSTILE_SECRET_KEY and NEXT_PUBLIC_TURNSTILE_SITE_KEY in .env.production" >&2
+fi
 remote "$NMT_COMPOSE ps"
 remote "docker image prune -f >/dev/null"
 if [ "$fail" -ne 0 ]; then

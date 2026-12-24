@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 # Next.js web app (standalone output). Build context is the repo root:
 #   docker build -f apps/web/Dockerfile .
-# Used by docker-compose.yml (local) and docker-compose.prod.yml (nekuserver).
-FROM node:20-alpine AS base
+# Used by docker-compose.yml (local) and docker-compose.prod.yml.
+FROM node:22-alpine AS base
 RUN apk add --no-cache libc6-compat \
  && corepack enable \
  && corepack prepare pnpm@9.15.4 --activate
@@ -83,7 +83,7 @@ RUN pnpm --filter "@nmt-arena/web" build \
  && mkdir -p apps/web/public
 
 # ---- runtime ----
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 RUN apk add --no-cache libc6-compat tini
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

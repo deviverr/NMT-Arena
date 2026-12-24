@@ -15,7 +15,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const supabase = createServerSupabase();
   const { data: auth } = await supabase.auth.getUser();
 
-  let myGroups: { id: string; name: string; group_type: string | null; member_count: number | null; invite_code: string }[] = [];
+  let myGroups: { id: string; name: string; group_type: string | null; member_count: number | null }[] = [];
   const { data: publicGroups } = await supabase
     .from("groups")
     .select("id, name, group_type, member_count, privacy")
@@ -26,7 +26,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   if (auth.user) {
     const { data: memberships } = await supabase
       .from("group_members")
-      .select("group_id, groups(id, name, group_type, member_count, invite_code)")
+      .select("group_id, groups(id, name, group_type, member_count)")
       .eq("user_id", auth.user.id);
     myGroups = (memberships ?? [])
       .map((m) => (m as unknown as { groups: typeof myGroups[number] | null }).groups)
@@ -43,7 +43,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       {!auth.user ? (
         <div className="arena-card">
           <p className="text-muted">Увійди, щоб створювати групи та приєднуватися до них.</p>
-          <Link className="arena-button mt-4" href="/login">Увійти</Link>
+          <Link className="arena-button mt-4" href={`/login?next=${encodeURIComponent(params.code ? `/groups?code=${encodeURIComponent(params.code)}` : "/groups")}`}>Увійти</Link>
         </div>
       ) : (
         <>
@@ -59,8 +59,9 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
             </section>
           )}
           <section className="grid gap-4 md:grid-cols-2">
+            {params.code ? <JoinGroupForm initialCode={params.code} /> : null}
             <CreateGroupForm />
-            <JoinGroupForm initialCode={params.code ?? ""} />
+            {params.code ? null : <JoinGroupForm initialCode="" />}
           </section>
         </>
       )}

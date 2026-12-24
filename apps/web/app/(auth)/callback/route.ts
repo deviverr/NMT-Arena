@@ -81,7 +81,8 @@ export async function GET(request: NextRequest) {
     const { data: consent } = await service.from("profiles").select("terms_version").eq("id", data.user.id).maybeSingle();
     if (consent && consent.terms_version !== TERMS_VERSION) {
       const welcome = new URL("/welcome", origin);
-      welcome.searchParams.set("next", safeNext);
+      // Without a requested page a new student goes on to /install (the default of /welcome).
+      if (params.get("next")) welcome.searchParams.set("next", safeNext);
       response.headers.set("location", welcome.href);
     }
     return response;
@@ -89,6 +90,6 @@ export async function GET(request: NextRequest) {
 
   // No session and nothing to exchange: maybe an implicit-flow link (#access_token=...).
   const confirm = new URL("/confirm", origin);
-  confirm.searchParams.set("next", safeNext);
+  if (isRecovery || params.get("next")) confirm.searchParams.set("next", safeNext);
   return NextResponse.redirect(confirm);
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install NMT Arena host-nginx config on nekuserver. Run ON THE SERVER with sudo,
+# Install NMT Arena host-nginx config on the server. Run ON THE SERVER with sudo,
 # from /home/deploy/nmt-arena:
 #   sudo bash deploy/nginx/install.sh bootstrap   # step 1: HTTP-only, for certbot
 #   sudo certbot certonly --nginx --cert-name nmt-arena.fun \

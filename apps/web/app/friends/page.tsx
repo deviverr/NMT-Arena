@@ -19,8 +19,8 @@ type FriendRow = {
 function PersonRow({ profile, trailing }: { profile: ProfileLite; trailing?: React.ReactNode }) {
   if (!profile) return null;
   return (
-    <li className="flex items-center gap-3 rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
-      <Link href={`/profile/${profile.username}`} className="flex-1 font-bold hover:underline">
+    <li className="flex flex-wrap items-center gap-3 rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
+      <Link href={`/profile/${profile.username}`} className="min-w-0 flex-1 basis-40 break-words font-bold hover:underline">
         {profile.display_name ?? profile.username}
         <span className="ml-2 text-sm font-normal text-slate-500">@{profile.username}</span>
       </Link>
@@ -41,7 +41,7 @@ export default async function FriendsPage({ searchParams }: { searchParams: Prom
         <div className="arena-card">
           <h1 className="text-4xl font-black">Друзі</h1>
           <p className="mt-2 text-slate-600 dark:text-arena-100/80">Увійди, щоб додавати друзів і змагатися.</p>
-          <Link className="arena-button mt-4" href="/login">Увійти</Link>
+          <Link className="arena-button mt-4" href={`/login?next=${encodeURIComponent(params.invite ? `/friends?invite=${encodeURIComponent(params.invite)}` : "/friends")}`}>Увійти</Link>
         </div>
       </div>
     );

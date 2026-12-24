@@ -38,6 +38,8 @@ export async function POST(request: Request) {
   } else {
     const { data: cosmetic } = await service.from("cosmetics").select("*").eq("id", body.data.ref_id).eq("is_active", true).single();
     if (!cosmetic || cosmetic.money_price_uah == null) return NextResponse.json({ error: "Предмет недоступний для покупки" }, { status: 404 });
+    const { data: owned } = await service.from("user_cosmetics").select("cosmetic_id").eq("user_id", auth.user.id).eq("cosmetic_id", cosmetic.id).maybeSingle();
+    if (owned) return NextResponse.json({ error: "Цей предмет у тебе вже є" }, { status: 409 });
     priceUah = Number(cosmetic.money_price_uah);
     description = `НМТ Арена: ${cosmetic.name_ua}`;
   }

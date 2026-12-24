@@ -29,14 +29,13 @@ export function rateLimit(key: string, limit: number, windowSeconds: number): Ra
   return { ok: true, retryAfterSeconds: 0 };
 }
 
-/** Best-effort client IP (first X-Forwarded-For hop set by our reverse proxy). */
+/** Client IP. X-Real-IP is set by our nginx; X-Forwarded-For can start with a value the client sent. */
 export function clientIp(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+  return (
+    request.headers.get("x-real-ip")?.trim() ||
+    request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ||
+    "unknown"
+  );
 }
 
 // Periodically drop idle buckets so the map does not grow without bound.

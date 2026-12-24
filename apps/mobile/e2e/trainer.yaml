@@ -1,0 +1,15 @@
+# Opens a real zno.osvita.ua test in the trainer and checks the attempt starts. Env: APP_ID, OUT.
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "НМТ Арена.*"
+    timeout: 90000
+- openLink: nmtarena://trainer?url=https%3A%2F%2Fzno.osvita.ua%2Fmathematics%2F846%2F
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Тест триває|Спробу розпочато.*"
+    timeout: 45000
+- takeScreenshot: ${OUT}/19-trainer

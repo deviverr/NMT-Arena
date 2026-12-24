@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
-import { usernameSchema } from "@nmt-arena/shared";
+import { usernameLike, usernameSchema } from "@nmt-arena/shared";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 // Live username availability check for the signup form.
 export async function GET(request: Request) {
   const u = new URL(request.url).searchParams.get("u") ?? "";
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
-  if (!rateLimit(`username-check:${ip}`, 30, 60).ok) {
+  if (!rateLimit(`username-check:${clientIp(request)}`, 30, 60).ok) {
     return NextResponse.json({ error: "Забагато запитів" }, { status: 429 });
   }
 
@@ -18,7 +17,7 @@ export async function GET(request: Request) {
   const { count } = await supabase
     .from("profiles")
     .select("id", { count: "exact", head: true })
-    .ilike("username", parsed.data);
+    .ilike("username", usernameLike(parsed.data));
 
   return NextResponse.json({ available: (count ?? 0) === 0 });
 }

@@ -28,7 +28,7 @@ export default function LoginPage() {
   const searchParams = useSearchParams();
   const source = searchParams.get("source") === "extension" ? "extension" : "web";
   const requestedNext = searchParams.get("next");
-  const next = safeNextPath(requestedNext);
+  const nextQuery = requestedNext ? `&next=${encodeURIComponent(safeNextPath(requestedNext))}` : "";
   const errorParam = searchParams.get("error");
   const initialError =
     errorParam === "auth"
@@ -56,7 +56,7 @@ export default function LoginPage() {
 
   async function oauthLogin(provider: "google" | "discord") {
     const supabase = createBrowserSupabase();
-    const redirectTo = `${publicOrigin()}/callback?source=${source}&next=${encodeURIComponent(next)}`;
+    const redirectTo = `${publicOrigin()}/callback?source=${source}${nextQuery}`;
     await supabase.auth.signInWithOAuth({ provider, options: { redirectTo } });
   }
 
@@ -83,7 +83,7 @@ export default function LoginPage() {
     return () => clearTimeout(t);
   }, [username, mode]);
 
-  const callbackUrl = () => `${publicOrigin()}/callback?source=${source}&next=${encodeURIComponent(next)}`;
+  const callbackUrl = () => `${publicOrigin()}/callback?source=${source}${nextQuery}`;
 
   // Returns a Ukrainian error for the first missing field, or null when the form can be sent.
   function validate(): string | null {
@@ -157,7 +157,7 @@ export default function LoginPage() {
       }
       const { data: confirmed } = await supabase.auth.getSession();
       if (!confirmed.session) throw new Error("Сесію не збережено у браузері. Спробуйте ще раз.");
-      window.location.href = `/callback?source=${source}&next=${encodeURIComponent(next)}`;
+      window.location.href = `/callback?source=${source}${nextQuery}`;
     } catch (err) {
       if (isEmailNotConfirmed(err)) {
         setCheckEmail(true);
@@ -236,7 +236,7 @@ export default function LoginPage() {
                 {usernameStatus === "checking" && <p className="mt-1 text-xs text-slate-400">Перевіряємо...</p>}
                 {usernameStatus === "free" && <p className="mt-1 text-xs font-bold text-arena-600">Нікнейм вільний ✓</p>}
                 {usernameStatus === "taken" && <p className="mt-1 text-xs font-bold text-red-500">Нікнейм зайнятий</p>}
-                {usernameStatus === "invalid" && <p className="mt-1 text-xs text-red-500">3-32 символи: літери, цифри, _</p>}
+                {usernameStatus === "invalid" && <p className="mt-1 text-xs text-red-500">3-32 символи: латинські літери, цифри, _</p>}
               </div>
               <input className={inputClass} placeholder="Ім'я для профілю" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={60} />
               <select className={inputClass} value={region} onChange={(e) => setRegion(e.target.value)}>

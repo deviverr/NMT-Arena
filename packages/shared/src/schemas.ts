@@ -13,6 +13,8 @@ export const emailAuthSchema = z.object({
   password: z.string().min(8).max(72)
 });
 
+/** For case-insensitive `ilike` lookups: `_` is a wildcard there and also a legal username character. */
+export const usernameLike = (username: string) => username.replace(/[%_\\]/g, (c) => `\\${c}`);
 export const usernameSchema = z.string().min(3).max(32).regex(/^[A-Za-z0-9_]+$/);
 
 export const signUpSchema = z.object({
@@ -42,13 +44,16 @@ export const profileUpdateSchema = z.object({
   email_notifications: z.boolean().optional()
 });
 
+/** The member list of a public group is visible to everyone, so a school class starts private. */
+export const defaultGroupPrivacy = (groupType: string) => (groupType === "school_class" ? "private" : "public");
+
 export const createGroupSchema = z.object({
   name: z.string().trim().min(2).max(60),
   description: z.string().trim().max(240).nullable().optional(),
   group_type: z.enum(["general", "school_class", "study_group"]).default("general"),
-  privacy: z.enum(["public", "private"]).default("public"),
+  privacy: z.enum(["public", "private"]).optional(),
   join_mode: z.enum(["invite_code", "approval"]).default("invite_code")
-});
+}).transform((group) => ({ ...group, privacy: group.privacy ?? defaultGroupPrivacy(group.group_type) }));
 
 export const joinGroupSchema = z.object({
   invite_code: z.string().trim().min(4).max(16)
@@ -83,28 +88,6 @@ export const profileSchema = z.object({
   current_streak: z.number().int().nonnegative().default(0),
   longest_streak: z.number().int().nonnegative().default(0),
   tests_completed: z.number().int().nonnegative().default(0)
-});
-
-/**
- * Legacy (beta extension <= 0.x) hash-only submission. Accepted for this release
- * with zero coins, 50% XP and review_status 'pending'. See /api/sessions.
- */
-export const legacySessionSubmissionSchema = z.object({
-  subject_slug: subjectSlugSchema.optional(),
-  source_site: z.literal("zno.osvita.ua"),
-  source_url: z.string().url(),
-  score: z.number().int().min(0),
-  total_questions: z.number().int().min(3).max(200),
-  time_spent_seconds: z.number().int().min(15).max(60 * 60 * 6),
-  session_hash: z.string().min(32).max(128),
-  fingerprint: z.object({
-    startedAt: z.number().int().positive(),
-    completedAt: z.number().int().positive(),
-    userAgent: z.string().min(1),
-    viewport: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
-    answerEvents: z.array(z.object({ at: z.number().int().nonnegative(), question: z.number().int().nonnegative() })).max(400),
-    visibilityChanges: z.number().int().nonnegative()
-  })
 });
 
 export type TestKeyKind = "test" | "tag" | "list" | "all";
@@ -178,7 +161,7 @@ export const attemptStartSchema = z.object({
   question_count: z.number().int().min(3).max(200).optional(),
   title: z.string().max(200).optional(),
   client_version: z.string().max(32).optional(),
-  browser: z.enum(["chrome", "firefox", "safari", "edge", "other"]).optional(),
+  browser: z.enum(["chrome", "firefox", "safari", "edge", "ios-app", "android-app", "other"]).optional(),
   fair_play: z.boolean().default(false)
 });
 
@@ -214,7 +197,9 @@ export const sessionResultSchema = z.object({
     score: z.number().int(),
     message: z.string(),
     sanction_until: z.string().nullable()
-  })
+  }),
+  /** true when this attempt was already stored and the response repeats the saved result */
+  already: z.boolean().optional()
 });
 
 export const extensionSessionSchema = z.object({
@@ -355,7 +340,6 @@ export type PaymentCheckoutInput = z.infer<typeof paymentCheckoutSchema>;
 export type RedeemPromoCodeInput = z.infer<typeof redeemPromoCodeSchema>;
 export type CreateDuelInput = z.infer<typeof createDuelSchema>;
 export type RespondDuelInput = z.infer<typeof respondDuelSchema>;
-export type LegacySessionSubmission = z.infer<typeof legacySessionSubmissionSchema>;
 export type SessionSubmission = z.infer<typeof sessionSubmissionSchema>;
 export type LeaderboardQuery = z.infer<typeof leaderboardQuerySchema>;
 export type LeaderboardRow = z.infer<typeof leaderboardRowSchema>;
@@ -386,8 +370,15 @@ export const profileSettingsUpdateSchema = profileUpdateSchema.extend({
 export const consentSchema = z.object({
   terms_version: z.string().trim().min(1).max(32),
   birth_year: z.number().int().min(1950).max(2025),
-  parental_consent: z.boolean().default(false)
+  parental_consent: z.boolean().default(false),
+  /** One-time choice for accounts that got an automatic username (Google/Discord sign-up). */
+  username: usernameSchema.optional()
 });
+
+/** Usernames given at sign-up when the user has not chosen one: user_ + 8 hex digits. */
+export function isAutoUsername(username: string | null | undefined): boolean {
+  return /^user_[0-9a-f]{8}$/.test(username ?? "");
+}
 
 /**
  * Whether a user born in `birthYear` may still be under the consent age.

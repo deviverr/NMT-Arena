@@ -1,4 +1,4 @@
-# Production stack for nekuserver (self-hosted Supabase + Next.js web).
+# Production stack (self-hosted Supabase + Next.js web).
 # Standalone file (NOT an override of docker-compose.yml):
 #
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
@@ -113,6 +113,7 @@ services:
       - |
         [ -n "$$GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID" ] && export GOTRUE_EXTERNAL_GOOGLE_ENABLED=true
         [ -n "$$GOTRUE_EXTERNAL_DISCORD_CLIENT_ID" ] && export GOTRUE_EXTERNAL_DISCORD_ENABLED=true
+        [ -n "$$GOTRUE_EXTERNAL_APPLE_CLIENT_ID" ] && export GOTRUE_EXTERNAL_APPLE_ENABLED=true
         if [ -z "$$GOTRUE_SMTP_PASS" ] && [ -n "$$NMT_RESEND_API_KEY" ]; then
           export GOTRUE_SMTP_HOST=smtp.resend.com GOTRUE_SMTP_PORT=465 GOTRUE_SMTP_USER=resend GOTRUE_SMTP_PASS="$$NMT_RESEND_API_KEY"
         fi
@@ -144,7 +145,7 @@ services:
       GOTRUE_DB_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres?search_path=auth
       GOTRUE_DB_MAX_POOL_SIZE: "10"
       GOTRUE_SITE_URL: ${SITE_URL:-https://nmt-arena.fun}
-      GOTRUE_URI_ALLOW_LIST: ${URI_ALLOW_LIST:-https://nmt-arena.fun/**,https://www.nmt-arena.fun/**}
+      GOTRUE_URI_ALLOW_LIST: ${URI_ALLOW_LIST:-https://nmt-arena.fun/**,https://www.nmt-arena.fun/**,nmtarena://**}
       GOTRUE_JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       GOTRUE_JWT_EXP: "3600"
       GOTRUE_JWT_AUD: authenticated
@@ -160,6 +161,7 @@ services:
       # GOTRUE_MAILER_AUTOCONFIRM is set by the entrypoint: false with SMTP, true without.
       GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: "true"
       GOTRUE_MAILER_OTP_EXP: "3600"
+      GOTRUE_MAILER_OTP_LENGTH: "10" # e-mails carry links; a 6-digit code could be guessed
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
       GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
@@ -198,10 +200,12 @@ services:
       # Rate limits (GoTrue-side; the gateway adds nginx limit_req on top).
       GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
       GOTRUE_RATE_LIMIT_EMAIL_SENT: "60"
-      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "150"
-      GOTRUE_RATE_LIMIT_VERIFY: "30"
-      GOTRUE_RATE_LIMIT_SIGN_IN_SIGN_UPS: "30"
-      GOTRUE_RATE_LIMIT_OTP: "30"
+      # Per IP and 5 minutes. The website refreshes and verifies sessions for all visitors from
+      # one address, and a whole school can share one, so these must not be tight.
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "6000"
+      GOTRUE_RATE_LIMIT_VERIFY: "1000"
+      # Also covers sign-up (each one needs a captcha).
+      GOTRUE_RATE_LIMIT_OTP: "150"
       # OAuth (enabled by the entrypoint above only when *_CLIENT_ID is non-empty).
       # Register this redirect at Google/Discord: https://api.nmt-arena.fun/auth/v1/callback
       GOTRUE_EXTERNAL_GOOGLE_ENABLED: "false"
@@ -212,6 +216,12 @@ services:
       GOTRUE_EXTERNAL_DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       GOTRUE_EXTERNAL_DISCORD_SECRET: ${DISCORD_CLIENT_SECRET:-}
       GOTRUE_EXTERNAL_DISCORD_REDIRECT_URI: ${API_EXTERNAL_URL:-https://api.nmt-arena.fun}/auth/v1/callback
+      # Sign in with Apple (mobile app, native id_token flow): comma-separated audiences,
+      # i.e. the iOS bundle id "fun.nmtarena.app" (plus a Services ID if web Apple login is added).
+      GOTRUE_EXTERNAL_APPLE_ENABLED: "false"
+      GOTRUE_EXTERNAL_APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      GOTRUE_EXTERNAL_APPLE_SECRET: ${APPLE_SECRET:-}
+      GOTRUE_EXTERNAL_APPLE_REDIRECT_URI: ${API_EXTERNAL_URL:-https://api.nmt-arena.fun}/auth/v1/callback
       GOTRUE_LOG_LEVEL: info
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:9999/health"]
@@ -319,6 +329,9 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-НМТ Арена <noreply@nmt-arena.fun>}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       KOFI_VERIFICATION_TOKEN: ${KOFI_VERIFICATION_TOKEN:-}
+      REVENUECAT_WEBHOOK_SECRET: ${REVENUECAT_WEBHOOK_SECRET:-}
+      REVENUECAT_SANDBOX_USER_IDS: ${REVENUECAT_SANDBOX_USER_IDS:-}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
     ports:
       - "127.0.0.1:3110:3000"
     healthcheck:

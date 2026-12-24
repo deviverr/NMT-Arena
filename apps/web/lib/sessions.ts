@@ -1,5 +1,6 @@
 import {
   INTEGRITY_MESSAGES_UA,
+  badges,
   calculateCoinBonus,
   calculateXP,
   dynamicMinSeconds,
@@ -10,25 +11,23 @@ import {
   sanctionHours,
   sanctionPenaltyXp,
   scoreIntegrity,
-  validateSessionPlausibility,
-  verifySessionHash,
   type IntegrityVerdict,
-  type LegacySessionSubmission,
   type SessionResult,
   type SessionSubmission
 } from "@nmt-arena/shared";
 import type { Json } from "@nmt-arena/supabase";
 import type { ServiceClient } from "@/lib/supabase/server";
 import { awardBadges } from "@/lib/badges";
+import { sendPush } from "@/lib/push";
 import { kyivDateString } from "@/lib/kyiv";
-import { composeXp, defaultMinSeconds, isStatisticalOutlier } from "@/lib/xp-rules";
+import { composeXp, defaultMinSeconds, effectiveStreak, fitsInTime, isStatisticalOutlier } from "@/lib/xp-rules";
 
 export const ATTEMPT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 export const ATTEMPT_REUSE_MS = 3 * 60 * 60 * 1000;
 const REPEAT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const SANCTION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-/** Legacy (hash-only) submissions: accepted at half XP, never coins, always reviewed. */
-export const LEGACY_XP_MULTIPLIER = 0.5;
+
+const OVERLAP_MESSAGE_UA = "Кілька тестів ішли одночасно, тому цей результат не зараховано. Проходь тести по одному.";
 
 /** Response: SessionResult (extension v2) + beta fields the old popup/HUD reads. */
 export type SessionResponse = SessionResult & {
@@ -45,12 +44,11 @@ export type SessionResponse = SessionResult & {
     tests_completed: number;
     coin_balance: number;
   } | null;
-  legacy?: true;
 };
 
 export type SessionOutcome =
   | { ok: true; result: SessionResponse }
-  | { ok: false; status: number; error: string; reasons?: string[] };
+  | { ok: false; status: number; error: string };
 
 type ScoredSession = {
   verdict: IntegrityVerdict;
@@ -64,14 +62,15 @@ type ScoredSession = {
  */
 export function finalizeVerdict(
   verdict: IntegrityVerdict,
-  extra: { questionCountMismatch: boolean; questionCountVerified: boolean; statisticalOutlier: boolean }
+  extra: { questionCountMismatch: boolean; questionCountVerified: boolean; statisticalOutlier: boolean; overlapping?: boolean }
 ): ScoredSession {
   const reasons = [...verdict.reasons];
   let review = verdict.review;
   let adjusted = verdict;
   if (extra.questionCountMismatch) {
+    // Only a verified count proves something; an unverified one comes from other students.
     reasons.push("question_count_mismatch");
-    review = true;
+    if (extra.questionCountVerified) review = true;
     if (extra.questionCountVerified && adjusted.status === "clean") {
       adjusted = { ...adjusted, status: "reduced", multiplier: 0.5, score: Math.min(adjusted.score, 79) };
     }
@@ -80,22 +79,27 @@ export function finalizeVerdict(
     reasons.push("statistical_outlier");
     review = true;
   }
+  if (extra.overlapping) {
+    // Not counted, but no sanction: two browser tabs are not proof of cheating.
+    reasons.push("overlapping_attempts");
+    review = true;
+    adjusted = { ...adjusted, status: "voided", multiplier: 0 };
+  }
   return { verdict: { ...adjusted, reasons, review }, reasons, review };
 }
 
 /**
  * Coins (гривеньки) policy: beta's formula on the XP actually awarded, but only for
- * accepted sessions (not voided, not legacy) of users without an active/new sanction
+ * accepted sessions (not voided) of users without an active/new sanction
  * and not shadow-banned.
  */
 export function coinsForSession(input: {
   xpAwarded: number;
   status: IntegrityVerdict["status"];
-  legacy: boolean;
   sanctioned: boolean;
   shadowBanned: boolean;
 }): number {
-  if (input.legacy || input.sanctioned || input.shadowBanned || input.status === "voided") return 0;
+  if (input.sanctioned || input.shadowBanned || input.status === "voided") return 0;
   return calculateCoinBonus(input.xpAwarded).total;
 }
 
@@ -108,6 +112,7 @@ async function rpcOrThrow<T>(promise: PromiseLike<{ data: T; error: unknown }>):
 async function notifySafe(service: ServiceClient, userId: string, type: string, title: string, body: string, link: string) {
   const { error } = await service.from("notifications").insert({ user_id: userId, type, title, body, link });
   if (error) console.error("[sessions] notification failed", error.message);
+  else await sendPush(service, userId, { title, body, link });
 }
 
 type ProfileRow = {
@@ -115,6 +120,8 @@ type ProfileRow = {
   total_xp: number;
   current_rank: string;
   current_streak: number;
+  last_active_date: string | null;
+  streak_freezes: number;
   tests_completed: number;
   shadow_banned: boolean;
   is_banned: boolean;
@@ -123,7 +130,7 @@ type ProfileRow = {
 async function loadProfile(service: ServiceClient, userId: string): Promise<ProfileRow | null> {
   const { data, error } = await service
     .from("profiles")
-    .select("id, total_xp, current_rank, current_streak, tests_completed, shadow_banned, is_banned")
+    .select("id, total_xp, current_rank, current_streak, last_active_date, streak_freezes, tests_completed, shadow_banned, is_banned")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw error;
@@ -142,10 +149,41 @@ async function activeSanction(service: ServiceClient, userId: string) {
 }
 
 // ---------------------------------------------------------------------------
-// v2: attempt-based submissions (extension >= 1.0)
+// Attempt-based submissions (extension >= 1.0, mobile app)
 // ---------------------------------------------------------------------------
 
-export async function processSessionSubmission(
+/** Duels and the daily challenge need a test of at least this many questions. */
+const MIN_COMPETITIVE_QUESTIONS = 10;
+
+/** After this long a consumed attempt without a session counts as abandoned by a stopped server. */
+const STUCK_AFTER_MS = 60_000;
+
+/**
+ * One submission per user at a time (single web instance): attempts sent in parallel would
+ * otherwise not see each other in the overlap check.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
+export async function serialPerUser<T>(userId: string, task: () => Promise<T>): Promise<T> {
+  const run = (inFlight.get(userId) ?? Promise.resolve()).then(task, task);
+  const settled = run.catch(() => undefined);
+  inFlight.set(userId, settled);
+  try {
+    return await run;
+  } finally {
+    if (inFlight.get(userId) === settled) inFlight.delete(userId);
+  }
+}
+
+export function processSessionSubmission(
+  service: ServiceClient,
+  userId: string,
+  payload: SessionSubmission,
+  now?: Date
+): Promise<SessionOutcome> {
+  return serialPerUser(userId, () => processOne(service, userId, payload, now));
+}
+
+async function processOne(
   service: ServiceClient,
   userId: string,
   payload: SessionSubmission,
@@ -154,13 +192,29 @@ export async function processSessionSubmission(
   // 1. Attempt must exist and belong to the user.
   const { data: attempt, error: attemptError } = await service
     .from("test_attempts")
-    .select("id, user_id, test_key, started_at, consumed_at, fair_play")
+    .select("id, user_id, test_key, started_at, consumed_at, session_id")
     .eq("id", payload.attempt_id)
     .eq("user_id", userId)
     .maybeSingle();
   if (attemptError) throw attemptError;
   if (!attempt) return { ok: false, status: 404, error: "Спробу не знайдено. Почни тест заново." };
-  if (attempt.consumed_at) return { ok: false, status: 409, error: "Цю спробу вже зараховано." };
+  // A retry after a lost response gets the saved result, so nothing looks lost to the student.
+  const storedId = attempt.session_id ?? (await linkStoredSession(service, attempt.id));
+  if (storedId) return savedResult(service, userId, storedId, now);
+  if (attempt.consumed_at) {
+    // Consumed but nothing stored: another request is at it, or the server stopped halfway.
+    // 503, not 409: the extension and the app give up on a 409 but keep resending after a 5xx.
+    if (now.getTime() - new Date(attempt.consumed_at).getTime() < STUCK_AFTER_MS) {
+      return { ok: false, status: 503, error: "Результат ще обробляється, спробуй за хвилину." };
+    }
+    const { error } = await service
+      .from("test_attempts")
+      .update({ consumed_at: null })
+      .eq("id", attempt.id)
+      .eq("consumed_at", attempt.consumed_at)
+      .is("session_id", null);
+    if (error) throw error;
+  }
   const startedAt = new Date(attempt.started_at);
   if (now.getTime() - startedAt.getTime() > ATTEMPT_MAX_AGE_MS) {
     return { ok: false, status: 410, error: "Спроба застаріла. Почни тест заново." };
@@ -176,7 +230,7 @@ export async function processSessionSubmission(
     .select("id")
     .maybeSingle();
   if (consumeError) throw consumeError;
-  if (!consumed) return { ok: false, status: 409, error: "Цю спробу вже зараховано." };
+  if (!consumed) return { ok: false, status: 503, error: "Результат ще обробляється, спробуй за хвилину." };
 
   try {
     return await scoreAndStore(service, userId, payload, attempt.test_key, startedAt, now);
@@ -203,10 +257,11 @@ async function scoreAndStore(
     activeSanction(service, userId),
     service
       .from("test_sessions")
-      .select("id", { count: "exact", head: true })
+      .select("reasons:integrity->reasons")
       .eq("user_id", userId)
       .eq("test_key", testKey)
-      .gte("created_at", new Date(now.getTime() - REPEAT_WINDOW_MS).toISOString()),
+      .gte("created_at", new Date(now.getTime() - REPEAT_WINDOW_MS).toISOString())
+      .limit(50),
     rpcOrThrow(service.rpc("test_duration_stats", { p_test_key: testKey, p_exclude_user: userId }))
   ]);
   if (testRes.error) throw testRes.error;
@@ -214,26 +269,21 @@ async function scoreAndStore(
   if (!profile) return { ok: false, status: 404, error: "Профіль не знайдено" };
   if (profile.is_banned) return { ok: false, status: 403, error: "Акаунт заблоковано" };
   const test = testRes.data;
-  const priorCompletions7d = repeatRes.count ?? 0;
+  // A result dropped only because tests overlapped must not make the proper retake cheaper.
+  const priorCompletions7d = (repeatRes.data as { reasons: unknown }[]).filter(
+    (row) => !(Array.isArray(row.reasons) && row.reasons.includes("overlapping_attempts"))
+  ).length;
 
-  // 3. Question count sanity. Topic / list tests: client count, unverified, per-submission minimum.
+  // 3. Question count. Only a verified test has a trusted count; otherwise the count comes from
+  // this submission and a disagreement with other students' reports is only noted.
   const dynamic = isDynamicTestKey(testKey);
-  let questionCountMismatch = false;
-  if (dynamic) {
-    test.min_seconds = dynamicMinSeconds(payload.total_questions);
-  } else if (test.question_count !== null && test.question_count !== payload.total_questions) {
-    questionCountMismatch = true;
-  } else if (test.question_count === null && !test.verified) {
-    const minSeconds = Math.max(test.min_seconds, defaultMinSeconds(payload.total_questions));
-    const { error } = await service
-      .from("tests")
-      .update({ question_count: payload.total_questions, min_seconds: minSeconds })
-      .eq("key", testKey)
-      .is("question_count", null);
-    if (error) throw error;
-    test.min_seconds = minSeconds;
-  }
+  const questionCountMismatch = !dynamic && test.question_count !== null && test.question_count !== payload.total_questions;
   const totalQuestions = !dynamic && test.verified && test.question_count ? test.question_count : payload.total_questions;
+  const minSeconds = dynamic
+    ? dynamicMinSeconds(totalQuestions)
+    : test.verified
+      ? test.min_seconds
+      : defaultMinSeconds(totalQuestions);
   const score = Math.min(payload.score, totalQuestions);
   const scorePercent = Number(((score / totalQuestions) * 100).toFixed(2));
 
@@ -241,7 +291,7 @@ async function scoreAndStore(
   const baseVerdict = scoreIntegrity(payload.signals, {
     totalQuestions,
     serverSeconds,
-    minSeconds: test.min_seconds,
+    minSeconds,
     scorePercent
   });
   const statRow = Array.isArray(stats) ? stats[0] : undefined;
@@ -251,14 +301,17 @@ async function scoreAndStore(
     scorePercent,
     serverSeconds
   });
+  const overlapping = await overlapsOtherTests(service, userId, startedAt, now, minSeconds);
   const { verdict, reasons, review } = finalizeVerdict(baseVerdict, {
     questionCountMismatch,
     questionCountVerified: test.verified,
-    statisticalOutlier
+    statisticalOutlier,
+    overlapping
   });
 
   // 5. XP composition.
-  const breakdown = calculateXP(score, totalQuestions, serverSeconds, profile.current_streak);
+  const streak = effectiveStreak(profile, kyivDateString(now));
+  const breakdown = calculateXP(score, totalQuestions, serverSeconds, streak);
   const composed = composeXp({
     baseXp: breakdown.total,
     integrityStatus: verdict.status,
@@ -290,7 +343,10 @@ async function scoreAndStore(
     base_xp: breakdown.total,
     repeat_multiplier: composed.repeatMultiplier,
     sanction_multiplier: composed.sanctionMultiplier,
-    prior_completions_7d: priorCompletions7d
+    prior_completions_7d: priorCompletions7d,
+    xp_to_award: composed.xp,
+    // Set to true once XP, coins, streak and the rest are applied (see savedResult).
+    applied: false
   };
 
   // 6. Store the session (xp_earned updated after award_xp applies caps).
@@ -308,14 +364,14 @@ async function scoreAndStore(
       score_percent: scorePercent,
       time_spent_seconds: serverSeconds,
       xp_earned: 0,
-      streak_at_time: profile.current_streak,
+      streak_at_time: streak,
       speed_bonus: breakdown.speedBonus,
       streak_bonus: Math.max(0, breakdown.total - breakdown.base - breakdown.speedBonus),
       integrity_score: verdict.score,
       integrity: integrityJson as unknown as Json,
       xp_multiplier: composed.multiplier,
       review_status: review ? "pending" : "ok",
-      is_flagged: verdict.status !== "clean",
+      is_flagged: baseVerdict.status !== "clean" || (verdict.status !== "clean" && !overlapping),
       fingerprint: {
         user_agent: payload.signals.user_agent ?? null,
         viewport: payload.signals.viewport ?? null
@@ -336,14 +392,13 @@ async function scoreAndStore(
     sanctionIssued = true;
   }
 
-  return applySideEffects(service, {
+  const outcome = await applySideEffects(service, {
     userId,
     sessionId: session.id,
     now,
     profile,
     status: verdict.status,
     xpToAward: verdict.status === "voided" ? 0 : composed.xp,
-    legacy: false,
     sanctioned: sanctionIssued || !!sanction,
     sanctionIssued,
     sanctionUntil,
@@ -352,9 +407,164 @@ async function scoreAndStore(
     scorePercent,
     totalQuestions,
     serverSeconds,
-    minSeconds: test.min_seconds,
-    integrityScore: verdict.score
+    minSeconds,
+    integrityScore: verdict.score,
+    overlapping,
+    onZeroXp: () => markXpDone(service, session.id, integrityJson)
   });
+  await markApplied(service, session.id, integrityJson);
+  return outcome;
+}
+
+async function markXpDone(service: ServiceClient, sessionId: string, integrity: object) {
+  const { error } = await service
+    .from("test_sessions")
+    .update({ integrity: { ...integrity, xp_done: true } as unknown as Json })
+    .eq("id", sessionId);
+  if (error) throw error;
+}
+
+async function markApplied(service: ServiceClient, sessionId: string, integrity: object) {
+  const { error } = await service
+    .from("test_sessions")
+    .update({ integrity: { ...integrity, applied: true } as unknown as Json })
+    .eq("id", sessionId);
+  // Everything is already awarded: failing the request now would only make the client retry.
+  if (error) console.error(`[sessions] could not mark ${sessionId} as applied: ${error.message}`);
+}
+
+/** A session may be stored without the link back if the server stopped between the two writes. */
+async function linkStoredSession(service: ServiceClient, attemptId: string): Promise<string | null> {
+  const { data, error } = await service.from("test_sessions").select("id").eq("attempt_id", attemptId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const { error: linkError } = await service
+    .from("test_attempts")
+    .update({ session_id: data.id, consumed_at: new Date().toISOString() })
+    .eq("id", attemptId);
+  if (linkError) throw linkError;
+  return data.id;
+}
+
+/**
+ * Several attempts can run at once, but the tests must fit into the time that really passed:
+ * otherwise one 20-minute wait would count for every test opened at its start.
+ */
+async function overlapsOtherTests(service: ServiceClient, userId: string, startedAt: Date, now: Date, minSeconds: number) {
+  const { data, error } = await service
+    .from("test_sessions")
+    .select("test_key, total_questions, time_spent_seconds, created_at")
+    .eq("user_id", userId)
+    .gt("xp_multiplier", 0)
+    .gt("created_at", startedAt.toISOString())
+    .limit(200);
+  if (error) throw error;
+  return !fitsInTime({
+    startedAt,
+    now,
+    minSeconds,
+    others: (data ?? []).map((row) => ({
+      startedAt: new Date(new Date(row.created_at ?? now).getTime() - row.time_spent_seconds * 1000),
+      // An accepted test never needed more time than it took.
+      minSeconds: Math.min(
+        row.time_spent_seconds,
+        isDynamicTestKey(row.test_key ?? "") ? dynamicMinSeconds(row.total_questions) : defaultMinSeconds(row.total_questions)
+      )
+    }))
+  });
+}
+
+type StoredIntegrity = { status?: IntegrityVerdict["status"]; reasons?: string[]; applied?: boolean; xp_done?: boolean; xp_to_award?: number };
+
+/**
+ * The first request stored the session but failed before awarding anything: award now.
+ * Returns null when there is nothing to finish.
+ */
+async function finishInterrupted(service: ServiceClient, userId: string, sessionId: string, now: Date): Promise<SessionOutcome | null> {
+  const { data: row, error } = await service
+    .from("test_sessions")
+    .select("integrity, integrity_score, review_status, subject_id, score_percent, total_questions, time_spent_seconds, test_key, subjects(slug)")
+    .eq("id", sessionId)
+    .eq("user_id", userId)
+    .single();
+  if (error) throw error;
+  const saved = (row.integrity ?? {}) as StoredIntegrity;
+  if (saved.applied !== false || !saved.status || saved.status === "voided" || row.review_status === "cheating") return null;
+  const { count, error: xpError } = await service.from("xp_events").select("id", { count: "exact", head: true }).eq("session_id", sessionId);
+  if (xpError) throw xpError;
+  if ((count ?? 0) > 0 || saved.xp_done) {
+    // The XP step is done, a later one failed. Repeating the steps could count some of them twice.
+    console.error(`[sessions] ${sessionId} was interrupted after XP was awarded`);
+    return null;
+  }
+  const [profile, sanction] = await Promise.all([loadProfile(service, userId), activeSanction(service, userId)]);
+  if (!profile || profile.is_banned) return null;
+  const dynamic = isDynamicTestKey(row.test_key ?? "");
+  const outcome = await applySideEffects(service, {
+    userId,
+    sessionId,
+    now,
+    profile,
+    status: saved.status,
+    xpToAward: saved.xp_to_award ?? 0,
+    sanctioned: !!sanction,
+    sanctionIssued: false,
+    sanctionUntil: sanction?.expires_at ?? null,
+    subjectId: row.subject_id,
+    subjectSlug: (row.subjects as unknown as { slug: string } | null)?.slug ?? null,
+    scorePercent: Number(row.score_percent),
+    totalQuestions: row.total_questions,
+    serverSeconds: row.time_spent_seconds,
+    minSeconds: dynamic ? dynamicMinSeconds(row.total_questions) : defaultMinSeconds(row.total_questions),
+    integrityScore: Number(row.integrity_score ?? 0),
+    overlapping: false,
+    onZeroXp: () => markXpDone(service, sessionId, saved)
+  });
+  await markApplied(service, sessionId, saved);
+  return outcome;
+}
+
+/** The response of an already stored session, rebuilt for a client that retries. */
+async function savedResult(service: ServiceClient, userId: string, sessionId: string, now: Date): Promise<SessionOutcome> {
+  const finished = await finishInterrupted(service, userId, sessionId, now);
+  if (finished) return finished;
+  const [session, profile, coins, sanctions, challenge] = await Promise.all([
+    service.from("test_sessions").select("xp_earned, integrity, integrity_score, created_at").eq("id", sessionId).eq("user_id", userId).single(),
+    service
+      .from("profiles")
+      .select("username, display_name, avatar_url, total_xp, current_rank, current_streak, tests_completed, coin_balance")
+      .eq("id", userId)
+      .single(),
+    service.from("coin_events").select("amount").eq("session_id", sessionId).eq("reason", "test_bonus"),
+    service.from("user_sanctions").select("expires_at").eq("session_id", sessionId).is("revoked_at", null).limit(1),
+    service.from("daily_challenge_completions").select("xp_earned, rank_at_completion").eq("session_id", sessionId).maybeSingle()
+  ]);
+  for (const result of [session, profile, coins, sanctions, challenge]) if (result.error) throw result.error;
+  const saved = (session.data!.integrity ?? {}) as StoredIntegrity;
+  const status = saved.status ?? "clean";
+  const coinBalance = Number(profile.data!.coin_balance ?? 0);
+  return {
+    ok: true,
+    result: {
+      already: true,
+      xp_earned: session.data!.xp_earned,
+      new_total_xp: profile.data!.total_xp,
+      rank: profile.data!.current_rank,
+      streak: profile.data!.current_streak,
+      badges_earned: [],
+      daily_challenge: { won: !!challenge.data, xp: challenge.data?.xp_earned ?? 0, first: challenge.data?.rank_at_completion === 1 },
+      coins_earned: (coins.data ?? []).reduce((sum, row) => sum + Number(row.amount), 0),
+      new_coin_balance: coinBalance,
+      level: getLevel(profile.data!.total_xp),
+      integrity: {
+        status,
+        score: Math.round(Number(session.data!.integrity_score ?? 0)),
+        message: saved.reasons?.includes("overlapping_attempts") ? OVERLAP_MESSAGE_UA : INTEGRITY_MESSAGES_UA[status],
+        sanction_until: sanctions.data?.[0]?.expires_at ?? null
+      },
+      profile: { ...profile.data!, coin_balance: coinBalance }
+    }
+  };
 }
 
 async function issueIntegritySanction(service: ServiceClient, userId: string, sessionId: string, now: Date) {
@@ -401,7 +611,6 @@ type SideEffectInput = {
   profile: ProfileRow;
   status: IntegrityVerdict["status"];
   xpToAward: number;
-  legacy: boolean;
   sanctioned: boolean;
   sanctionIssued: boolean;
   sanctionUntil: string | null;
@@ -412,6 +621,8 @@ type SideEffectInput = {
   serverSeconds: number;
   minSeconds: number;
   integrityScore: number;
+  overlapping: boolean;
+  onZeroXp: () => Promise<void>;
 };
 
 async function applySideEffects(service: ServiceClient, input: SideEffectInput): Promise<SessionOutcome> {
@@ -436,11 +647,13 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
       }
     }
 
+    // Zero XP leaves no xp_events row, so note that this step is done (see finishInterrupted).
+    if (xpEarned === 0) await input.onZeroXp();
+
     // 2. Coins (гривеньки)
     const coins = coinsForSession({
       xpAwarded: xpEarned,
       status: input.status,
-      legacy: input.legacy,
       sanctioned: input.sanctioned,
       shadowBanned: input.profile.shadow_banned
     });
@@ -463,7 +676,9 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
     if (xpEarned > 0) {
       await rpcOrThrow(service.rpc("add_season_xp", { p_user_id: userId, p_amount: xpEarned }));
     }
-    if (input.subjectId !== null) {
+    // A claimed 3-question test is not a duel or a challenge.
+    const fullTest = input.totalQuestions >= MIN_COMPETITIVE_QUESTIONS;
+    if (input.subjectId !== null && fullTest) {
       await rpcOrThrow(service.rpc("settle_duel_for_session", {
         p_user_id: userId,
         p_subject_id: input.subjectId,
@@ -472,10 +687,8 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
       }));
     }
 
-    // 7. Daily challenge (legacy submissions are not eligible)
-    if (!input.legacy) {
-      dailyChallenge = await completeDailyChallenge(service, userId, sessionId, input.subjectId, input.scorePercent, now);
-    }
+    // 7. Daily challenge
+    if (fullTest) dailyChallenge = await completeDailyChallenge(service, userId, sessionId, input.subjectId, input.scorePercent, now);
 
     // 8. Badges
     const { data: fresh, error: freshError } = await service
@@ -505,7 +718,11 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
       "Виявлено ознаки використання ШІ під час тесту. Діють тимчасові обмеження — деталі у профілі.", "/profile/me");
   }
   if (badgesEarned.length > 0) {
-    await notifySafe(service, userId, "badge", "Новий бейдж!", `Отримано: ${badgesEarned.join(", ")}`, "/badges");
+    const names = badgesEarned.map((slug) => {
+      const badge = badges.find((b) => b.slug === slug);
+      return badge ? `${badge.emoji} ${badge.nameUa}` : slug;
+    });
+    await notifySafe(service, userId, "badge", badgesEarned.length > 1 ? "Нові бейджі!" : "Новий бейдж!", `Отримано: ${names.join(", ")}`, "/badges");
   }
   if (dailyChallenge.won) {
     await notifySafe(service, userId, "daily_challenge", "Щоденний виклик виконано",
@@ -536,13 +753,10 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
       integrity: {
         status,
         score: input.integrityScore,
-        message: input.legacy
-          ? "Стара версія розширення: сесію зараховано з половиною XP і без гривеньок. Онови розширення."
-          : INTEGRITY_MESSAGES_UA[status],
+        message: input.overlapping ? OVERLAP_MESSAGE_UA : INTEGRITY_MESSAGES_UA[status],
         sanction_until: input.sanctionUntil
       },
-      profile: { ...finalProfile, coin_balance: coinBalance },
-      ...(input.legacy ? { legacy: true as const } : {})
+      profile: { ...finalProfile, coin_balance: coinBalance }
     }
   };
 }
@@ -601,108 +815,4 @@ async function completeDailyChallenge(
     service.rpc("award_xp", { p_user_id: userId, p_amount: reward, p_reason: "daily_challenge", p_session_id: sessionId })
   )) ?? 0;
   return { won: true, xp: applied, first: isFirst };
-}
-
-// ---------------------------------------------------------------------------
-// Legacy: hash-only submissions from the beta extension (no attempt_id).
-// Accepted for this release with 50% XP, zero coins and review_status 'pending'.
-// ---------------------------------------------------------------------------
-
-export async function processLegacySubmission(
-  service: ServiceClient,
-  userId: string,
-  payload: LegacySessionSubmission,
-  now = new Date()
-): Promise<SessionOutcome> {
-  const plausibility = validateSessionPlausibility(payload);
-  const hashOk = await verifySessionHash(payload.session_hash, {
-    userId,
-    sourceUrl: payload.source_url,
-    score: payload.score,
-    total: payload.total_questions,
-    startedAt: payload.fingerprint.startedAt
-  });
-  const reasons = hashOk ? plausibility.reasons : [...plausibility.reasons, "session_hash_mismatch"];
-  const accepted = plausibility.ok && hashOk;
-
-  const [profile, sanction] = await Promise.all([loadProfile(service, userId), activeSanction(service, userId)]);
-  if (!profile) return { ok: false, status: 404, error: "Профіль не знайдено" };
-  if (profile.is_banned) return { ok: false, status: 403, error: "Акаунт заблоковано" };
-
-  const { data: subject } = payload.subject_slug
-    ? await service.from("subjects").select("id, slug").eq("slug", payload.subject_slug).maybeSingle()
-    : { data: null };
-  const testKey = parseTestKey(payload.source_url)?.key ?? null;
-  const { count: repeatCount } = await service
-    .from("test_sessions")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("source_url", payload.source_url)
-    .gte("created_at", new Date(now.getTime() - REPEAT_WINDOW_MS).toISOString());
-
-  const scorePercent = Number(((payload.score / payload.total_questions) * 100).toFixed(2));
-  const breakdown = calculateXP(payload.score, payload.total_questions, payload.time_spent_seconds, profile.current_streak);
-  const status: IntegrityVerdict["status"] = accepted ? "reduced" : "voided";
-  const composed = composeXp({
-    baseXp: breakdown.total,
-    integrityStatus: status,
-    integrityMultiplier: LEGACY_XP_MULTIPLIER,
-    priorCompletions7d: repeatCount ?? 0,
-    // Legacy is already "reduced", so composeXp would not halve again; apply the sanction halving here.
-    hasActiveSanction: false
-  });
-  const xpToAward = sanction ? Math.floor(composed.xp * 0.5) : composed.xp;
-
-  const { data: inserted, error: insertError } = await service
-    .from("test_sessions")
-    .insert({
-      user_id: userId,
-      subject_id: subject?.id ?? null,
-      source_site: payload.source_site,
-      source_url: payload.source_url,
-      score: payload.score,
-      total_questions: payload.total_questions,
-      score_percent: scorePercent,
-      time_spent_seconds: payload.time_spent_seconds,
-      xp_earned: 0,
-      streak_at_time: profile.current_streak,
-      speed_bonus: breakdown.speedBonus,
-      streak_bonus: Math.max(0, breakdown.total - breakdown.base - breakdown.speedBonus),
-      session_hash: payload.session_hash,
-      fingerprint: payload.fingerprint as unknown as Json,
-      is_flagged: !accepted,
-      review_status: "pending",
-      xp_multiplier: accepted ? composed.multiplier : 0,
-      integrity: {
-        status,
-        legacy: true,
-        test_key: testKey,
-        reasons: ["legacy_client", ...reasons],
-        base_xp: breakdown.total
-      } as unknown as Json
-    })
-    .select("id")
-    .single();
-  if (insertError) return { ok: false, status: 400, error: "Сесію вже було збережено або дані некоректні" };
-  if (!accepted) return { ok: false, status: 400, error: "Сесію позначено як підозрілу", reasons };
-
-  return applySideEffects(service, {
-    userId,
-    sessionId: inserted.id,
-    now,
-    profile,
-    status,
-    xpToAward,
-    legacy: true,
-    sanctioned: !!sanction,
-    sanctionIssued: false,
-    sanctionUntil: sanction?.expires_at ?? null,
-    subjectId: subject?.id ?? null,
-    subjectSlug: subject?.slug ?? null,
-    scorePercent,
-    totalQuestions: payload.total_questions,
-    serverSeconds: payload.time_spent_seconds,
-    minSeconds: defaultMinSeconds(payload.total_questions),
-    integrityScore: 50
-  });
 }

@@ -1,0 +1,240 @@
+import { readFileSync } from "node:fs";
+
+// End-to-end check of the core loop against a LOCAL stack: sign up, consent, start a test, submit
+// the result, get XP and coins, show up on the leaderboard, and the server-side anti-cheat rules.
+//
+//   SITE=http://localhost:3110 SUPABASE_URL=http://localhost:8110 \
+//   ANON_KEY=... SERVICE_ROLE_KEY=... node scripts/e2e-loop.mjs
+//
+// Creates throwaway users (deleted at the end). Refuses to run against anything but localhost.
+const { SITE = "http://localhost:3110", SUPABASE_URL = "http://localhost:8110", ANON_KEY, SERVICE_ROLE_KEY } = process.env;
+for (const url of [SITE, SUPABASE_URL]) {
+  if (!["localhost", "127.0.0.1"].includes(new URL(url).hostname)) throw new Error(`local stack only, got ${url}`);
+}
+if (!ANON_KEY || !SERVICE_ROLE_KEY) throw new Error("set ANON_KEY and SERVICE_ROLE_KEY of the local stack");
+
+let failed = 0;
+function check(name, ok, detail) {
+  if (!ok) failed += 1;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  -> ${JSON.stringify(detail)}`}`);
+}
+
+async function http(url, { method = "GET", token, body, headers = {} } = {}) {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    redirect: "manual"
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = text.slice(0, 200);
+  }
+  return { status: response.status, body: json };
+}
+const api = (path, options) => http(`${SITE}${path}`, options);
+const db = (path, options = {}) =>
+  http(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    token: SERVICE_ROLE_KEY,
+    headers: { apikey: SERVICE_ROLE_KEY, prefer: "return=representation", ...options.headers }
+  });
+
+const TERMS_VERSION = readFileSync(new URL("../packages/shared/src/schemas.ts", import.meta.url), "utf8").match(/TERMS_VERSION = "([^"]+)"/)[1];
+const run = Date.now().toString(36);
+const users = [];
+const consent = (user, username) =>
+  api("/api/profile/consent", {
+    method: "POST",
+    token: user.token,
+    headers: { origin: SITE },
+    body: { terms_version: TERMS_VERSION, birth_year: 2008, parental_consent: false, username }
+  });
+async function signUp(label, { data, accept = true } = {}) {
+  const username = `e2e_${label}_${run}`;
+  const { status, body } = await http(`${SUPABASE_URL}/auth/v1/signup`, {
+    method: "POST",
+    headers: { apikey: ANON_KEY },
+    body: { email: `${username}@example.test`, password: `Pw-${run}-${label}!`, data: data ?? { username } }
+  });
+  if (status !== 200 || !body?.access_token) throw new Error(`signup failed: ${status} ${JSON.stringify(body)}`);
+  const user = { id: body.user.id, username, token: body.access_token };
+  users.push(user);
+  if (accept) await consent(user);
+  return user;
+}
+
+const TEST_URL = "https://zno.osvita.ua/mathematics/846/";
+const QUESTIONS = 22;
+const signals = (over = {}) => ({
+  answer_events: Array.from({ length: QUESTIONS }, (_, i) => ({ at: 20_000 + i * 41_000 + (i % 5) * 1_300, question: i + 1 })),
+  ...over
+});
+async function start(user, url = TEST_URL) {
+  return api("/api/attempts/start", {
+    method: "POST",
+    token: user.token,
+    body: { test_url: url, question_count: QUESTIONS, title: "E2E", browser: "chrome" }
+  });
+}
+/** The server uses its own clock, so move the attempt start into the past instead of waiting. */
+const backdate = (attemptId, seconds) =>
+  db(`test_attempts?id=eq.${attemptId}`, {
+    method: "PATCH",
+    body: { started_at: new Date(Date.now() - seconds * 1000).toISOString() }
+  });
+const submit = (user, attemptId, over = {}) =>
+  api("/api/sessions", {
+    method: "POST",
+    token: user.token,
+    body: { attempt_id: attemptId, score: 18, total_questions: QUESTIONS, subject_slug: "math", signals: signals(), ...over }
+  });
+const profile = async (user) => (await db(`profiles?id=eq.${user.id}&select=total_xp,coin_balance,tests_completed,current_streak`)).body[0];
+
+try {
+  const alice = await signUp("alice", { accept: false });
+  const early = await start(alice);
+  check("nothing is recorded before the rules are accepted", early.status === 403, early);
+  check("rules accepted", (await consent(alice)).status === 200);
+  const mallory = await signUp("mallory");
+
+  // ---- honest student ----------------------------------------------------------------------
+  const me = await api("/api/me", { token: alice.token });
+  check("profile exists right after sign-up", me.status === 200 && me.body.username === alice.username && me.body.total_xp === 0, me);
+  check("no token is rejected", (await api("/api/attempts/start", { method: "POST", body: { test_url: TEST_URL } })).status === 401);
+
+  const first = await start(alice);
+  check("attempt starts", first.status === 200 && first.body.test_key === "mathematics/846", first);
+  const again = await start(alice);
+  check("reloading the test keeps the same attempt", again.body.attempt_id === first.body.attempt_id, again);
+
+  await backdate(first.body.attempt_id, 20 * 60);
+  const result = await submit(alice, first.body.attempt_id);
+  check("honest result accepted as clean", result.status === 200 && result.body.integrity?.status === "clean", result);
+  check("XP and coins awarded", result.body.xp_earned > 0 && result.body.coins_earned > 0, result.body);
+  const after = await profile(alice);
+  check(
+    "profile holds the same totals as the response",
+    after.total_xp === result.body.new_total_xp && after.coin_balance === result.body.new_coin_balance && after.tests_completed === 1 && after.current_streak === 1,
+    { after, body: result.body }
+  );
+  const board = await api("/api/leaderboard?limit=100");
+  check("student is on the leaderboard", board.status === 200 && board.body.rows.some((r) => r.username === alice.username), board.body?.rows?.length);
+  for (const path of ["/leaderboard", "/leaderboard/math", `/profile/${alice.username}`]) {
+    const page = await fetch(`${SITE}${path}`);
+    check(`${path.replace(alice.username, "<user>")} shows the student`, page.status === 200 && (await page.text()).includes(alice.username), page.status);
+  }
+
+  // ---- anti-cheat --------------------------------------------------------------------------
+  const resent = await submit(alice, first.body.attempt_id, { score: QUESTIONS });
+  check(
+    "sending the same attempt again returns the saved result",
+    resent.status === 200 && resent.body.already === true && resent.body.xp_earned === result.body.xp_earned && resent.body.coins_earned === result.body.coins_earned,
+    resent
+  );
+  const afterResend = await profile(alice);
+  check("and changes nothing", JSON.stringify(afterResend) === JSON.stringify(after), afterResend);
+  // ---- server stopped halfway --------------------------------------------------------------------
+  const patch = (path, body) => db(path, { method: "PATCH", body });
+  await patch(`test_attempts?id=eq.${first.body.attempt_id}`, { session_id: null });
+  check("a stored result is found even without the link", (await submit(alice, first.body.attempt_id)).body.already === true);
+  const ivan = await signUp("ivan");
+  const cut = await start(ivan);
+  await patch(`test_attempts?id=eq.${cut.body.attempt_id}`, { started_at: new Date(Date.now() - 20 * 60_000).toISOString(), consumed_at: new Date().toISOString() });
+  check("a result being processed answers 503, so clients keep it", (await submit(ivan, cut.body.attempt_id)).status === 503);
+  await patch(`test_attempts?id=eq.${cut.body.attempt_id}`, { consumed_at: new Date(Date.now() - 5 * 60_000).toISOString() });
+  const rescued = await submit(ivan, cut.body.attempt_id);
+  check("an abandoned attempt can be sent again", rescued.status === 200 && rescued.body.xp_earned > 0, rescued);
+  const [stored] = (await db(`test_sessions?attempt_id=eq.${cut.body.attempt_id}&select=id,integrity`)).body;
+  check("the session is marked as fully applied", stored?.integrity?.applied === true, stored);
+  await patch(`test_sessions?id=eq.${stored.id}`, { integrity: { ...stored.integrity, applied: false }, xp_earned: 0 });
+  await db(`xp_events?session_id=eq.${stored.id}`, { method: "DELETE" });
+  const finished = await submit(ivan, cut.body.attempt_id);
+  check("a result stored without XP gets its XP on retry", finished.status === 200 && finished.body.xp_earned > 0, finished);
+  check("and only once", (await submit(ivan, cut.body.attempt_id)).body.new_total_xp === finished.body.new_total_xp);
+
+  const repeat = await start(alice);
+  await backdate(repeat.body.attempt_id, 20 * 60);
+  const [raceA, raceB] = await Promise.all([submit(alice, repeat.body.attempt_id), submit(alice, repeat.body.attempt_id)]);
+  check("parallel double submit counts once", [raceA, raceB].filter((r) => r.status === 200 && !r.body.already).length === 1 && (await profile(alice)).tests_completed === 2, [raceA, raceB]);
+  const repeated = raceA.body.already ? raceB : raceA;
+  check("repeating the same test gives less XP", repeated.body.xp_earned < result.body.xp_earned, repeated.body);
+
+  const foreign = await start(alice, "https://zno.osvita.ua/mathematics/847/");
+  check("someone else's attempt is rejected", (await submit(mallory, foreign.body.attempt_id)).status === 404);
+  check("score above total is rejected", (await submit(alice, foreign.body.attempt_id, { score: 23 })).status === 400);
+  check("non-zno address is rejected", (await start(mallory, "https://example.com/mathematics/846/")).status === 400);
+
+  const fast = await start(mallory);
+  const instant = await submit(mallory, fast.body.attempt_id, { score: QUESTIONS, signals: signals({ answer_events: [] }) });
+  check("instant perfect result gets no XP", instant.status === 200 && instant.body.integrity.status === "voided" && instant.body.xp_earned === 0, instant);
+  const ai = await start(mallory, "https://zno.osvita.ua/mathematics/848/");
+  await backdate(ai.body.attempt_id, 20 * 60);
+  const aiResult = await submit(mallory, ai.body.attempt_id, { signals: signals({ fair_play: true, ai_tab_switches: 3, ai_tab_ms: 60_000 }) });
+  check("AI tab use voids the session and sanctions", aiResult.body.integrity?.status === "voided" && !!aiResult.body.integrity.sanction_until, aiResult);
+  const stale = await start(mallory, "https://zno.osvita.ua/mathematics/849/");
+  await backdate(stale.body.attempt_id, 7 * 3600);
+  check("attempt older than 6 hours is rejected", (await submit(mallory, stale.body.attempt_id)).status === 410);
+  const beta = await api("/api/sessions", { method: "POST", token: mallory.token, body: { score: 20, total_questions: 22, time_spent_seconds: 1500, session_hash: "x".repeat(64) } });
+  check("old extension without an attempt gets no XP and is asked to update", beta.status === 426, beta);
+  const cheated = await profile(mallory);
+  check("cheater has no XP or coins", cheated.total_xp === 0 && cheated.coin_balance === 0, cheated);
+  const boardAfter = await api("/api/leaderboard?limit=100");
+  check("cheater is not on the leaderboard", !boardAfter.body.rows.some((r) => r.username === mallory.username));
+
+  // ---- many tests opened at once ----------------------------------------------------------------
+  const trent = await signUp("trent");
+  const opened = [];
+  for (let i = 0; i < 6; i++) opened.push((await start(trent, `https://zno.osvita.ua/mathematics/${900 + i}/`)).body.attempt_id);
+  for (const id of opened) await backdate(id, 20 * 60);
+  const parallel = await Promise.all(opened.map((id) => submit(trent, id)));
+  const counted = parallel.filter((r) => r.body.xp_earned > 0).length;
+  check("six tests in the same 20 minutes do not all count", parallel.every((r) => r.status === 200) && counted >= 1 && counted <= 3, parallel.map((r) => r.body));
+  check("and nobody is punished for it", parallel.every((r) => r.body.integrity.sanction_until === null));
+
+  // ---- one student cannot change a test for others ------------------------------------------------
+  const spam = await api("/api/attempts/start", { method: "POST", token: mallory.token, body: { test_url: "https://zno.osvita.ua/mathematics/950/", question_count: 5, title: "SPAM", browser: "chrome" } });
+  const registry = await db("tests?key=eq.mathematics/950&select=title,question_count");
+  check("a client cannot name a test or set its question count", spam.status === 200 && registry.body[0]?.title === null && registry.body[0]?.question_count === null, registry.body);
+  const fair = await start(trent, "https://zno.osvita.ua/mathematics/950/");
+  await backdate(fair.body.attempt_id, 60 * 60);
+  const fairResult = await submit(trent, fair.body.attempt_id);
+  check("the next student gets the full score", fairResult.status === 200, fairResult);
+
+  // ---- account without a chosen name ----------------------------------------------------------------
+  const google = await signUp("google", { data: {}, accept: false });
+  const auto = (await db(`profiles?id=eq.${google.id}&select=username,display_name`)).body[0];
+  check("the e-mail name stays private", /^user_[0-9a-f]{8}$/.test(auto.username) && auto.display_name === auto.username, auto);
+  check("a taken name is refused", (await consent(google, alice.username.toUpperCase())).status === 409);
+  const chosen = await consent(google, google.username);
+  check("a name can be chosen once", chosen.status === 200 && (await db(`profiles?id=eq.${google.id}&select=username`)).body[0].username === google.username, chosen);
+  await consent(google, `e2e_other_${run}`);
+  check("and not changed later", (await db(`profiles?id=eq.${google.id}&select=username`)).body[0].username === google.username);
+  check("bad leaderboard query is a 400", (await api("/api/leaderboard?limit=9999")).status === 400);
+
+  // ---- direct database access with a user token ----------------------------------------------
+  const direct = (path, options) =>
+    http(`${SUPABASE_URL}/rest/v1/${path}`, { ...options, token: mallory.token, headers: { apikey: ANON_KEY, prefer: "return=representation" } });
+  const denied = (r) => r.status === 401 || r.status === 403 || r.status === 404;
+  check("cannot write own XP", denied(await direct(`profiles?id=eq.${mallory.id}`, { method: "PATCH", body: { total_xp: 99999 } })));
+  check("cannot insert a session", denied(await direct("test_sessions", { method: "POST", body: { user_id: mallory.id, score: 1, total_questions: 1 } })));
+  check("cannot call award_xp", denied(await direct("rpc/award_xp", { method: "POST", body: { p_user_id: mallory.id, p_amount: 500, p_reason: "test_complete" } })));
+  const spied = await direct(`test_attempts?user_id=eq.${alice.id}`);
+  check("cannot read invite codes or contacts", denied(await direct("groups?select=invite_code")) && denied(await direct("profiles?select=telegram_handle")));
+  check("cannot read another student's attempts", denied(spied) || (Array.isArray(spied.body) && spied.body.length === 0), spied);
+} finally {
+  for (const user of users) {
+    await http(`${SUPABASE_URL}/auth/v1/admin/users/${user.id}`, { method: "DELETE", token: SERVICE_ROLE_KEY, headers: { apikey: SERVICE_ROLE_KEY } });
+  }
+  const left = await db(`profiles?username=like.e2e_*_${run}&select=id`);
+  check("test users removed", Array.isArray(left.body) && left.body.length === 0, left.body);
+}
+console.log(failed ? `e2e-loop: ${failed} FAILED` : "e2e-loop: all checks passed");
+process.exit(failed ? 1 : 0);

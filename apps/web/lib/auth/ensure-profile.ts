@@ -1,13 +1,9 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
-function usernameFromEmail(email?: string | null) {
-  const base = email?.split("@")[0]?.replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 24) || `user_${crypto.randomUUID().slice(0, 8)}`;
-  return base.length >= 3 ? base : `${base}_nmt`;
-}
-
-function sanitizeUsername(raw: unknown, email?: string | null): string {
+/** The chosen username, or user_<random>: the e-mail name must never become public. */
+function initialUsername(raw: unknown): string {
   if (typeof raw === "string" && /^[A-Za-z0-9_]{3,32}$/.test(raw)) return raw;
-  return usernameFromEmail(email);
+  return `user_${crypto.randomUUID().slice(0, 8)}`;
 }
 
 function sleep(ms: number) {
@@ -23,11 +19,9 @@ export async function ensureProfile(supabase: SupabaseClient, user: User): Promi
   if (existing) return;
 
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  const base = sanitizeUsername(meta.username, user.email);
-  const displayName = typeof meta.display_name === "string" && meta.display_name.trim()
-    ? meta.display_name.trim()
-    : typeof meta.full_name === "string" ? meta.full_name : base;
-  const avatarUrl = typeof meta.avatar_url === "string" ? meta.avatar_url : null;
+  // Real names and photos from Google/Discord are not copied: the profile is public.
+  const base = initialUsername(meta.username);
+  const displayName = typeof meta.display_name === "string" && meta.display_name.trim() ? meta.display_name.trim() : null;
   const region = typeof meta.region === "string" ? meta.region : null;
   const school = typeof meta.school === "string" ? meta.school : null;
 
@@ -36,7 +30,7 @@ export async function ensureProfile(supabase: SupabaseClient, user: User): Promi
     const username = attempt === 0 ? base : `${base.slice(0, 26)}_${Math.random().toString(36).slice(2, 6)}`;
     const { error } = await supabase
       .from("profiles")
-      .insert({ id: user.id, username, display_name: displayName, avatar_url: avatarUrl, region, school });
+      .insert({ id: user.id, username, display_name: displayName ?? username, region, school });
     if (!error) return;
     lastError = error;
     if (error.code !== "23505" && error.code !== "23503") throw error;

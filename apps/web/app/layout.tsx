@@ -10,7 +10,11 @@ import { GoogleTagManager } from "@/components/analytics/GoogleTagManager";
 
 const nunito = Nunito({ subsets: ["cyrillic", "latin"], variable: "--font-nunito", display: "swap" });
 
+const adsenseClient = process.env.NEXT_PUBLIC_ADSENSE_CLIENT;
+
 export const metadata: Metadata = {
+  // AdSense site verification (the ad script itself only loads where rewarded ads are offered).
+  ...(adsenseClient ? { other: { "google-adsense-account": adsenseClient } } : {}),
   title: {
     default: "НМТ Арена - гейміфікована підготовка до НМТ",
     template: "%s - НМТ Арена"

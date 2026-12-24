@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZNO_SECTION_TO_SUBJECT, attemptStartSchema, isDynamicTestKey, parseTestKey, type AttemptStartResponse } from "@nmt-arena/shared";
 import { createServiceSupabase } from "@/lib/supabase/server";
+import { ensureProfile } from "@/lib/auth/ensure-profile";
 import { getUserFromBearer } from "@/lib/auth/request";
 import { extensionPreflight, withExtensionCors } from "@/lib/cors";
 import { jsonError, readJson, tooManyRequests } from "@/lib/http";
@@ -24,6 +25,12 @@ export const POST = withExtensionCors("POST", async (request) => {
   const parsed = parseTestKey(body.data.test_url);
   if (!parsed) return jsonError("Це не тест zno.osvita.ua", 400);
 
+  // Age and parental consent are asked on /welcome; without them nothing is recorded or published.
+  await ensureProfile(service, user);
+  const { data: profile, error: profileError } = await service.from("profiles").select("terms_accepted_at").eq("id", user.id).single();
+  if (profileError) throw profileError;
+  if (!profile.terms_accepted_at) return jsonError("Прийми правила на nmt-arena.fun/welcome, щоб результати зараховувались", 403);
+
   const subjectSlug = ZNO_SECTION_TO_SUBJECT[parsed.section] ?? null;
   let subjectId: number | null = null;
   if (subjectSlug) {
@@ -32,7 +39,8 @@ export const POST = withExtensionCors("POST", async (request) => {
     subjectId = data?.id ?? null;
   }
 
-  const { error: registerError } = await service.rpc("register_test_attempt", {
+  const { error: registerError } = await service.rpc("observe_test", {
+    p_user_id: user.id,
     p_key: parsed.key,
     p_subject_id: subjectId as number,
     // Topic / list tests have no fixed question set: never pin a count in the registry.

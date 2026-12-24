@@ -96,6 +96,28 @@ export async function awardBadges(service: ServiceClient, ctx: BadgeContext): Pr
     if (data && (data.total_xp ?? 0) > 0 && (data.global_rank ?? Infinity) <= 100) earned.add("top_100");
   }
 
+  if (pendingSlugs.has("duelist")) {
+    const { count, error } = await service.from("duels").select("id", { count: "exact", head: true }).eq("winner_id", ctx.userId);
+    if (error) throw error;
+    if ((count ?? 0) >= 1) earned.add("duelist");
+  }
+
+  if (pendingSlugs.has("collector")) {
+    const { count, error } = await service.from("inventory_events").select("id", { count: "exact", head: true }).eq("user_id", ctx.userId);
+    if (error) throw error;
+    if ((count ?? 0) >= 10) earned.add("collector");
+  }
+
+  if (pendingSlugs.has("monthly_spark")) {
+    const { count, error } = await service
+      .from("user_season_progress")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", ctx.userId)
+      .neq("claimed_tiers", "[]");
+    if (error) throw error;
+    if ((count ?? 0) >= 1) earned.add("monthly_spark");
+  }
+
   const awarded: string[] = [];
   for (const badge of pending) {
     if (!earned.has(badge.slug)) continue;

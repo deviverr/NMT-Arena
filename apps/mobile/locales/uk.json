@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "НМТ Арена",
+    "NSPhotoLibraryUsageDescription": "Щоб обрати фото для аватара профілю.",
+    "NSCameraUsageDescription": "Щоб зробити фото для аватара профілю."
+  },
+  "android": {
+    "app_name": "НМТ Арена"
+  }
+}

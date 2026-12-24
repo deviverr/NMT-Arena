@@ -37,7 +37,7 @@ export default async function DuelsPage({ searchParams }: { searchParams: Promis
         <div className="arena-card">
           <h1 className="text-3xl font-black sm:text-4xl">Дуелі</h1>
           <p className="mt-2 text-muted">Увійди, щоб викликати друзів на дуель.</p>
-          <Link className="arena-button mt-4" href="/login">Увійти</Link>
+          <Link className="arena-button mt-4" href={`/login?next=${encodeURIComponent(params.opponent ? `/duels?opponent=${encodeURIComponent(params.opponent)}` : "/duels")}`}>Увійти</Link>
         </div>
       </div>
     );
@@ -52,6 +52,7 @@ export default async function DuelsPage({ searchParams }: { searchParams: Promis
   const me = auth.user.id;
   const { data: myProfile } = await supabase.from("profiles").select("username").eq("id", me).maybeSingle();
   const incoming = duels.filter((d) => d.status === "pending" && d.opponent_id === me);
+  const outgoing = duels.filter((d) => d.status === "pending" && d.challenger_id === me);
   const active = duels.filter((d) => d.status === "active");
   const finished = duels.filter((d) => d.status === "completed");
 
@@ -72,9 +73,23 @@ export default async function DuelsPage({ searchParams }: { searchParams: Promis
           <h2 className="text-2xl font-black">Виклики тобі</h2>
           <ul className="mt-4 space-y-2">
             {incoming.map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-3 rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
                 <span className="font-bold">{name(d.challenger)} · {d.subject?.name_ua ?? "будь-який предмет"}</span>
                 <RespondDuelButtons duelId={d.id} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {outgoing.length > 0 && (
+        <section className="arena-card">
+          <h2 className="text-2xl font-black">Твої виклики</h2>
+          <ul className="mt-4 space-y-2">
+            {outgoing.map((d) => (
+              <li key={d.id} className="rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
+                <p className="font-bold">{name(d.opponent)} · {d.subject?.name_ua ?? "будь-який предмет"}</p>
+                <p className="text-sm text-subtle">Чекаємо на відповідь</p>
               </li>
             ))}
           </ul>
@@ -84,7 +99,7 @@ export default async function DuelsPage({ searchParams }: { searchParams: Promis
       <section className="arena-card">
         <h2 className="text-2xl font-black">Активні</h2>
         {active.length === 0 ? (
-          <p className="mt-3 text-muted">Немає активних дуелей. Проходь тест із потрібного предмета, щоб зарахувати результат.</p>
+          <p className="mt-3 text-muted">Немає активних дуелей. Проходь тест із потрібного предмета (від 10 завдань), щоб зарахувати результат.</p>
         ) : (
           <ul className="mt-4 space-y-2">
             {active.map((d) => (

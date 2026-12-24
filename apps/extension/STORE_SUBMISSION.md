@@ -1,4 +1,4 @@
-# NMT Arena extension — store submission guide (v1.1.0)
+# NMT Arena extension — store submission guide (v1.2.0)
 
 v1.1.0 = the beta (Chrome-only, v1.0) UX — popup tabs, гривеньки, inventory, theme, badges, HUD, «Бета» badge —
 rebuilt on the cross-browser WXT codebase with server-issued attempts and fair-play signals.
@@ -116,7 +116,7 @@ Website: https://nmt-arena.fun · Privacy policy: https://nmt-arena.fun/privacy-
 **Permission justifications**
 | Permission | Justification |
 |---|---|
-| `storage` | Stores the user's NMT Arena sign-in tokens, cached profile (XP, rank) and the last session result locally. |
+| `storage` | Stores the user's NMT Arena sign-in tokens, cached profile (XP, rank), the last session result and results not sent yet (kept up to 6 hours) locally. |
 | `tabs` (optional, off by default) | Only in user-enabled "fair-play mode": during an active test the background checks the URLs of open/active tabs against a fixed list of AI-service hostnames (e.g. chatgpt.com) to count switches to AI tabs. Page content is never read; only the matching service id (e.g. "chatgpt") and durations are sent. |
 | Host `https://zno.osvita.ua/*` | Content scripts: show the in-page panel (timer, XP, гривеньки, fair-play indicator), detect test start/finish, read the score from the result, count focus/paste events. A tiny MAIN-world script (`content-scripts/zno-xhr.js`) observes only the site's own "finish test" POST to `/users/znotest/` and hands the response to the isolated content script, which parses it with the same strict parser as the page DOM. No question content leaves the browser. |
 | Host `https://nmt-arena.fun/*` | Content script on our own site exchanges the site's login session for extension tokens (same-origin request) and the background calls our API. |
@@ -142,7 +142,7 @@ Certify: not sold to third parties; not used for unrelated purposes; not used fo
 - Source code: upload `release/nmt-arena-<v>-sources.zip` (contains `SOURCE_README.md` with exact build steps; code is minified by Vite).
 - Manifest declares `data_collection_permissions.required = ["authenticationInfo", "websiteActivity", "websiteContent"]` (Firefox built-in consent). `strict_min_version` is `140.0` (also covers `world: "MAIN"`, Firefox 128+). `web-ext lint`: 0 errors; 1 warning that Firefox for Android needs 142 for this key.
 - Firefox MV3 shows host permissions at install; if a user revokes them, the onboarding page shows a "Дозволити доступ" button (`permissions.request`).
-- Reviewer notes (paste): "Test on https://zno.osvita.ua/mathematics/846/ — answer any questions, press 'Завершити тест'. A test account can be created at https://nmt-arena.fun/register. The `tabs` permission is optional and requested only from the popup/onboarding toggle (fair-play mode); it's used only to match tab URLs against AI hostnames listed in packages/shared/src/integrity.ts."
+- Reviewer notes (paste): "Test on https://zno.osvita.ua/mathematics/846/ — answer any questions, press 'Завершити тест'. A test account can be created at https://nmt-arena.fun/login. The `tabs` permission is optional and requested only from the popup/onboarding toggle (fair-play mode); it's used only to match tab URLs against AI hostnames listed in packages/shared/src/integrity.ts."
 - Other `web-ext lint` warnings: 2× `UNSAFE_VAR_ASSIGNMENT` from React DOM internals in the popup/onboarding chunk (not our code). Our code uses no `innerHTML` (the XHR result is parsed with `DOMParser` into an inert document).
 
 ## 4. Safari (macOS + iOS)

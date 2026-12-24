@@ -48,13 +48,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Недостатньо гривеньок", price }, { status: 400 });
   }
 
+  // Give first, charge second: the unique key stops a double click before any money moves.
+  const { error: badgeError } = await service.from("user_badges").insert({ user_id: auth.user.id, badge_id: badge.id });
+  if (badgeError?.code === "23505") return NextResponse.json({ error: "У вас вже є цей бейдж" }, { status: 400 });
+  if (badgeError) return NextResponse.json({ error: "Не вдалося видати бейдж" }, { status: 500 });
   if (price > 0) {
     const { data: spent } = await service.rpc("spend_coins", { p_user_id: auth.user.id, p_amount: price, p_reason: "badge_f2p" });
-    if (!spent) return NextResponse.json({ error: "Недостатньо гривеньок", price }, { status: 400 });
+    if (!spent) {
+      await service.from("user_badges").delete().eq("user_id", auth.user.id).eq("badge_id", badge.id);
+      return NextResponse.json({ error: "Недостатньо гривеньок", price }, { status: 400 });
+    }
   }
-
-  const { error: badgeError } = await service.from("user_badges").insert({ user_id: auth.user.id, badge_id: badge.id });
-  if (badgeError) return NextResponse.json({ error: "Не вдалося видати бейдж" }, { status: 400 });
   await service.from("inventory_events").insert({
     user_id: auth.user.id,
     event_type: "badge",

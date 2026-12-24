@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TERMS_VERSION } from "@nmt-arena/shared";
+import { TERMS_VERSION, isAutoUsername } from "@nmt-arena/shared";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { ConsentForm } from "@/components/onboarding/ConsentForm";
 import { formatDate } from "@/components/ui/format";
@@ -17,7 +17,8 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
   if (!auth.user) redirect("/login?next=/welcome");
   const next = safeNextPath(params.next, "/install");
   const { data: me } = await supabase.rpc("get_my_profile").maybeSingle();
-  const upToDate = !!me?.terms_accepted_at && me.terms_version === TERMS_VERSION;
+  const chooseUsername = isAutoUsername(me?.username);
+  const upToDate = !chooseUsername && !!me?.terms_accepted_at && me.terms_version === TERMS_VERSION;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
@@ -40,7 +41,9 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
           <>
             <p className="mt-3 text-muted">
               {me?.terms_accepted_at
-                ? "Ми оновили Умови використання та Політику конфіденційності. Переглянь їх і підтверди згоду, щоб продовжити."
+                ? chooseUsername && me.terms_version === TERMS_VERSION
+                  ? "Обери нік, під яким тебе бачитимуть у рейтингу."
+                  : "Ми оновили Умови використання та Політику конфіденційності. Переглянь їх і підтверди згоду, щоб продовжити."
                 : "Лишився один крок. Прийми правила й вкажи рік народження."}
             </p>
             <ul className="mt-4 space-y-1 text-sm text-muted">
@@ -48,7 +51,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
               <li>✅ Ми не продаємо дані.</li>
               <li>✅ Акаунт і всі дані можна експортувати або видалити в налаштуваннях.</li>
             </ul>
-            <div className="mt-6"><ConsentForm next={next} /></div>
+            <div className="mt-6"><ConsentForm next={next} chooseUsername={chooseUsername} /></div>
           </>
         )}
       </div>

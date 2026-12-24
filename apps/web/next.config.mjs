@@ -36,12 +36,12 @@ function csp(frameAncestors) {
       "https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com",
       "https://googleads.g.doubleclick.net https://*.doubleclick.net https://www.google.com https://www.google.com.ua",
       "https://api.qrserver.com https://t.me https://*.telegram.org",
-      "https://pagead2.googlesyndication.com https://tpc.googlesyndication.com"
+      "https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://*.adtrafficquality.google"
     ]
       .filter(Boolean)
       .join(" "),
     "font-src 'self' data:",
-    "connect-src 'self' http://localhost:8000 https: wss:",
+    ["connect-src 'self'", supabaseOrigin, "https: wss:"].filter(Boolean).join(" "),
     "frame-src https://challenges.cloudflare.com https://td.doubleclick.net https://www.googletagmanager.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://fundingchoicesmessages.google.com https://*.adtrafficquality.google",
     "base-uri 'self'",
     "object-src 'none'",
@@ -63,14 +63,9 @@ const nextConfig = {
   outputFileTracingRoot: join(__dirname, "../../"),
   poweredByHeader: false,
   transpilePackages: ["@nmt-arena/shared", "@nmt-arena/supabase"],
-  images: {
-    remotePatterns: [
-      { protocol: "https", hostname: "**.supabase.co" },
-      { protocol: "https", hostname: "api.nmt-arena.fun" },
-      { protocol: "https", hostname: "lh3.googleusercontent.com" },
-      { protocol: "https", hostname: "cdn.discordapp.com" }
-    ]
-  },
+  // The only next/image is a small local icon, so the /_next/image optimizer stays off: it is a
+  // public endpoint that would decode images from other hosts on our server.
+  images: { unoptimized: true },
   async headers() {
     return [
       {

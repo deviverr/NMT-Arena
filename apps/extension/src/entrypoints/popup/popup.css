@@ -50,7 +50,8 @@
 
 body {
   margin: 0;
-  width: min(372px, 100vw);
+  width: 372px;
+  min-width: 372px;
   min-height: 520px;
   max-height: 620px;
   overflow: hidden;

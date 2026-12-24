@@ -77,7 +77,7 @@ export function getServiceRoleKey() {
 }
 
 /** Returns a required secret or throws (used by webhook / cron routes). */
-export function requireEnv(name: "KOFI_VERIFICATION_TOKEN" | "CRON_SECRET" | "ADS_SSV_SECRET") {
+export function requireEnv(name: "KOFI_VERIFICATION_TOKEN" | "CRON_SECRET" | "ADS_SSV_SECRET" | "REVENUECAT_WEBHOOK_SECRET") {
   const value = process.env[name];
   if (!value) throw new MissingEnvError([name]);
   return value;

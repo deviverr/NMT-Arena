@@ -1,12 +1,21 @@
-import { cookies, type UnsafeUnwrappedCookies } from "next/headers";
-import { createSupabaseServerClient, createSupabaseServiceClient } from "@nmt-arena/supabase";
+import { cookies, headers, type UnsafeUnwrappedCookies, type UnsafeUnwrappedHeaders } from "next/headers";
+import { createSupabaseServerClient, createSupabaseServiceClient, createSupabaseTokenClient } from "@nmt-arena/supabase";
 import { getServerEnv } from "@/lib/env";
+import { getBearerTokenFromHeader } from "@/lib/auth/bearer";
 
 const noStoreFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store" });
 
+/**
+ * Per-request client acting as the caller (RLS applies). The mobile app sends
+ * `Authorization: Bearer <access_token>`; the site uses the cookie session. Browsers never
+ * attach an Authorization header on their own, so the bearer path is not CSRF-reachable.
+ */
 export function createServerSupabase() {
-  const cookieStore = cookies() as unknown as UnsafeUnwrappedCookies;
   const { supabaseUrl, supabaseAnonKey, supabaseAuthCookieName } = getServerEnv();
+  const token = requestBearerToken();
+  if (token) return createSupabaseTokenClient(supabaseUrl, supabaseAnonKey, token, noStoreFetch);
+
+  const cookieStore = cookies() as unknown as UnsafeUnwrappedCookies;
   return createSupabaseServerClient(supabaseUrl, supabaseAnonKey, {
     get(name) {
       return cookieStore.get(name)?.value;
@@ -18,6 +27,16 @@ export function createServerSupabase() {
       cookieStore.set({ name, value: "", ...options });
     }
   }, supabaseAuthCookieName, noStoreFetch);
+}
+
+function requestBearerToken(): string | null {
+  try {
+    const headerStore = headers() as unknown as UnsafeUnwrappedHeaders;
+    return getBearerTokenFromHeader(headerStore.get("authorization"));
+  } catch {
+    // Outside a request scope (build time, scripts): the cookie path handles it.
+    return null;
+  }
 }
 
 export function createServiceSupabase() {

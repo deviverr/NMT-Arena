@@ -72,6 +72,7 @@ export function Popup() {
   const [error, setError] = useState<string | null>(null);
   const [theme, setThemeState] = useState<Theme>("system");
   const [fairPlayBusy, setFairPlayBusy] = useState(false);
+  const [resending, setResending] = useState(false);
   const version = browser.runtime.getManifest().version;
   const connected = Boolean(status?.connected);
 
@@ -128,6 +129,11 @@ export function Popup() {
 
   function openLogin(provider?: "google" | "discord") {
     void send({ type: "login:open", provider }).then(() => window.close());
+  }
+
+  function resend() {
+    setResending(true);
+    void send({ type: "unsent:retry" }).then(() => setResending(false));
   }
 
   function logout() {
@@ -223,6 +229,16 @@ export function Popup() {
                   Діє обмеження
                   {me.active_sanction.expires_at ? ` до ${new Date(me.active_sanction.expires_at).toLocaleString("uk-UA")}` : ""}.
                 </p>
+              ) : null}
+              {status.unsent > 0 ? (
+                <div className="lastResult" aria-label="Ненадіслані результати">
+                  <strong>Ненадіслані результати: {status.unsent}</strong>
+                  <p>Ми зберегли їх і спробуємо надіслати ще раз автоматично протягом 6 годин.</p>
+                  <button type="button" className="button secondary" disabled={resending} onClick={resend}>
+                    <RefreshCw size={16} className={resending ? "spin" : ""} />
+                    {resending ? "Надсилаю…" : "Надіслати ще раз"}
+                  </button>
+                </div>
               ) : null}
               {lastResult ? (
                 <div className="lastResult" aria-label="Остання сесія">

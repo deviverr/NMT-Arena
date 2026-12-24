@@ -1,0 +1,136 @@
+# Walks every screen after login (run login.yaml first). Env: APP_ID, OUT.
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "НМТ Арена.*"
+    timeout: 90000
+- tapOn:
+    text: "Cancel"
+    optional: true
+- tapOn:
+    text: "Not Now"
+    optional: true
+- extendedWaitUntil:
+    visible: "Рік народження|Привіт,.*"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Рік народження"
+    commands:
+      - tapOn: ".*обери рік.*"
+      - scrollUntilVisible:
+          element: "2005"
+      - tapOn: "2005"
+      - tapOn: "Я прочитав.*"
+      - tapOn: "Продовжити"
+- extendedWaitUntil:
+    visible: "Привіт,.*"
+    timeout: 15000
+- takeScreenshot: ${OUT}/02-home
+- tapOn: "Тренування"
+- extendedWaitUntil:
+    visible: "Предмети"
+    timeout: 10000
+- takeScreenshot: ${OUT}/03-train
+- tapOn: "Рейтинг"
+- extendedWaitUntil:
+    visible: "Лідерборд"
+    timeout: 10000
+- takeScreenshot: ${OUT}/04-leaderboard
+- tapOn: "Магазин"
+- extendedWaitUntil:
+    visible: "Баланс"
+    timeout: 10000
+- takeScreenshot: ${OUT}/05-shop
+- tapOn: "Профіль"
+- extendedWaitUntil:
+    visible: "Гра"
+    timeout: 10000
+- takeScreenshot: ${OUT}/06-more
+- openLink: nmtarena://profile/me
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Поточний стрік"
+    timeout: 10000
+- takeScreenshot: ${OUT}/07-profile
+- openLink: nmtarena://friends
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Додати друга"
+    timeout: 10000
+- takeScreenshot: ${OUT}/08-friends
+- openLink: nmtarena://groups
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Приєднатися"
+    timeout: 10000
+- takeScreenshot: ${OUT}/09-groups
+- openLink: nmtarena://duels
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Новий виклик"
+    timeout: 10000
+- takeScreenshot: ${OUT}/10-duels
+- openLink: nmtarena://challenges
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/11-challenges
+- openLink: nmtarena://badges
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/12-badges
+- openLink: nmtarena://seasons
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/13-seasons
+- openLink: nmtarena://stats
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Мій прогрес"
+    timeout: 10000
+- takeScreenshot: ${OUT}/14-stats
+- openLink: nmtarena://inventory
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Колекція"
+    timeout: 10000
+- takeScreenshot: ${OUT}/15-inventory
+- openLink: nmtarena://notifications
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/16-notifications
+- openLink: nmtarena://settings
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Email-сповіщення.*"
+    timeout: 10000
+- takeScreenshot: ${OUT}/17-settings
+- openLink: nmtarena://profile/edit
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ${OUT}/18-profile-edit

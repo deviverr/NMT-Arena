@@ -1,11 +1,13 @@
-import type { ExtensionSession, IntegritySignals, MeResponse, SessionResult } from "@nmt-arena/shared";
+import type { ExtensionSession, MeResponse, SessionResult } from "@nmt-arena/shared";
 import type { ExtensionDashboard } from "./dashboard";
 
 /** Signals the content script can observe (fair-play tab signals are added by the background). */
-export type ContentSignals = Omit<IntegritySignals, "fair_play" | "ai_tabs_open" | "ai_tab_switches" | "ai_tab_ms">;
+export type { ContentSignals } from "@nmt-arena/zno-tracker";
+import type { ContentSignals } from "@nmt-arena/zno-tracker";
 
 export type LastResult = {
   at: number;
+  attempt_id?: string;
   test_key: string;
   title?: string;
   score: number;
@@ -20,6 +22,8 @@ export type StatusPayload = {
   me: MeResponse | null;
   fairPlay: boolean;
   lastResult: LastResult | null;
+  /** Finished tests of this user that are still waiting to be sent. */
+  unsent: number;
   /** гривеньки balance from the cached dashboard (null until the first summary fetch). */
   coins: number | null;
 };
@@ -47,7 +51,8 @@ export type Message =
       subject_slug?: string;
       client_time_spent_seconds?: number;
       signals: ContentSignals;
-    };
+    }
+  | { type: "unsent:retry" };
 
 export type AttemptStartReply =
   | { ok: true; attempt_id: string; started_at: number }
@@ -55,7 +60,8 @@ export type AttemptStartReply =
 
 export type SubmitReply =
   | { ok: true; result: SubmitResult }
-  | { ok: false; reason: "not_connected" | "error"; message: string; terminal: boolean };
+  /** `saved`: the result is stored and will be resent later. */
+  | { ok: false; reason: "not_connected" | "error"; message: string; terminal: boolean; saved?: boolean };
 
 export type ReplyFor<M extends Message> = M extends { type: "status:get" }
   ? StatusPayload
