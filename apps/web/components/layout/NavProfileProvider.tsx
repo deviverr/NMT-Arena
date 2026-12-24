@@ -167,7 +167,7 @@ export function NavProfileProvider({ children }: { children: React.ReactNode }) 
 
   const logout = useCallback(async () => {
     const supabase = createBrowserSupabase();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" }); // keeps the phone and the extension signed in
     setUserId(null);
     setProfile(null);
     setAuthFlag(false);

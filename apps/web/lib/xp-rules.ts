@@ -65,3 +65,29 @@ export function isStatisticalOutlier(input: {
 export function defaultMinSeconds(questionCount: number | null | undefined) {
   return Math.max(60, (questionCount ?? 0) * 20);
 }
+
+/**
+ * The streak that still counts today. The stored value is only updated by the next test or by
+ * the nightly job, so a broken streak must not keep its XP multiplier until then.
+ */
+export function effectiveStreak(
+  profile: { current_streak: number; last_active_date: string | null; streak_freezes: number },
+  today: string
+): number {
+  if (!profile.last_active_date) return 0;
+  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${profile.last_active_date}T00:00:00Z`)) / 86_400_000);
+  return days <= 1 || (days === 2 && profile.streak_freezes > 0) ? profile.current_streak : 0;
+}
+
+/** Whether this test and the ones that overlap it could have been done one after another. */
+export function fitsInTime(input: {
+  startedAt: Date;
+  now: Date;
+  minSeconds: number;
+  others: { startedAt: Date; minSeconds: number }[];
+}): boolean {
+  if (input.others.length === 0) return true;
+  const from = Math.min(input.startedAt.getTime(), ...input.others.map((o) => o.startedAt.getTime()));
+  const available = (input.now.getTime() - from) / 1000;
+  return available >= input.others.reduce((sum, o) => sum + o.minSeconds, input.minSeconds);
+}

@@ -1,4 +1,4 @@
-# NMT Arena production runbook (nekuserver)
+# NMT Arena production runbook
 
 ```
 Cloudflare (proxied, Full strict)

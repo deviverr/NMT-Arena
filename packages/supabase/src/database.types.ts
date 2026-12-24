@@ -1162,6 +1162,7 @@ export type Database = {
           price_uah: number
           provider: string
           ref_id: number
+          refunded_at: string | null
           status: string
           store_environment: string | null
           store_product_id: string | null
@@ -1177,6 +1178,7 @@ export type Database = {
           price_uah: number
           provider?: string
           ref_id: number
+          refunded_at?: string | null
           status?: string
           store_environment?: string | null
           store_product_id?: string | null
@@ -1192,6 +1194,7 @@ export type Database = {
           price_uah?: number
           provider?: string
           ref_id?: number
+          refunded_at?: string | null
           status?: string
           store_environment?: string | null
           store_product_id?: string | null
@@ -2224,6 +2227,29 @@ export type Database = {
         Args: { p_user_id: string; p_code: string }
         Returns: Json
       }
+      observe_test: {
+        Args: {
+          p_user_id: string
+          p_key: string
+          p_subject_id: number
+          p_question_count: number
+          p_title: string
+        }
+        Returns: {
+          attempts_count: number
+          created_at: string
+          key: string
+          min_seconds: number
+          question_count: number | null
+          source_site: string
+          subject_id: number | null
+          title: string | null
+          verified: boolean
+        }
+      }
+      refund_purchase: { Args: { p_order_id: string }; Returns: string }
+      expire_duels: { Args: never; Returns: number }
+      reset_broken_streaks: { Args: never; Returns: number }
       register_test_attempt: {
         Args: {
           p_key: string

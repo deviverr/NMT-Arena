@@ -1,4 +1,4 @@
-# Host nginx for nmt-arena.fun (nekuserver)
+# Host nginx for nmt-arena.fun
 
 Matches the other sites on the server: Let's Encrypt via `certbot --nginx`
 (`/etc/letsencrypt/live/<name>/`, `options-ssl-nginx.conf`, `ssl-dhparams.pem`),

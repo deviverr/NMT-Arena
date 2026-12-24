@@ -32,7 +32,8 @@ export const POST = withExtensionCors("POST", async (request) => {
     subjectId = data?.id ?? null;
   }
 
-  const { error: registerError } = await service.rpc("register_test_attempt", {
+  const { error: registerError } = await service.rpc("observe_test", {
+    p_user_id: user.id,
     p_key: parsed.key,
     p_subject_id: subjectId as number,
     // Topic / list tests have no fixed question set: never pin a count in the registry.

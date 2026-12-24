@@ -114,6 +114,10 @@ from (values
   ('settle_duel_for_session', $$public.settle_duel_for_session('00000000-0000-4000-a000-00000000000a', 1, 100, gen_random_uuid())$$),
   ('redeem_promo_code', $$public.redeem_promo_code('00000000-0000-4000-a000-00000000000a', 'X')$$),
   ('register_test_attempt', $$public.register_test_attempt('k', 1, 10, 't')$$),
+  ('observe_test', $$public.observe_test('00000000-0000-4000-a000-00000000000a', 'k', 1, 10, 't')$$),
+  ('refund_purchase', $$public.refund_purchase('x')$$),
+  ('expire_duels', $$public.expire_duels()$$),
+  ('reset_broken_streaks', $$public.reset_broken_streaks()$$),
   ('test_duration_stats', $$public.test_duration_stats('k', null)$$),
   ('find_user_id_by_email', $$public.find_user_id_by_email('secchk_bob@example.test')$$),
   ('grant_supporter_freezes', $$public.grant_supporter_freezes()$$),
@@ -316,6 +320,84 @@ select pg_temp.assert('award_coins duel_reward capped at 500',
   public.award_coins('00000000-0000-4000-a000-00000000000a', 100000, 'duel_reward', null) = 500);
 select pg_temp.assert('banned user earns no xp',
   public.award_xp('00000000-0000-4000-a000-00000000000b', 50, 'test_complete', null) = 0);
+
+-- ---------------------------------------------------------------------------
+-- Release hardening (202612240001)
+-- ---------------------------------------------------------------------------
+select pg_temp.chk('read profiles.' || col, r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  format('select %I from profiles', col), 'denied')
+from (values ('discord_username'), ('instagram_handle'), ('telegram_handle'), ('show_socials'), ('birth_year')) as v(col)
+cross join (values ('anon'), ('authenticated')) as roles(r);
+select pg_temp.chk('read groups.invite_code', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  $$select invite_code from groups$$, 'denied')
+from (values ('anon'), ('authenticated')) as roles(r);
+select pg_temp.chk('read test_observations', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$select * from test_observations$$, 'denied');
+select pg_temp.chk('oversized bio', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set bio = repeat('x', 241) where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22001']);
+select pg_temp.chk('avatar from a foreign host', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set avatar_url = 'https://evil.example/x.png' where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22023']);
+select pg_temp.chk('svg avatar', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set avatar_url = 'data:image/svg+xml;base64,AAAA' where id = '00000000-0000-4000-a000-00000000000a'$$, 'denied', array['22023']);
+select pg_temp.chk('jpeg avatar', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$update profiles set avatar_url = 'data:image/jpeg;base64,AAAA' where id = '00000000-0000-4000-a000-00000000000a'$$, 'rows');
+select pg_temp.chk('create a group', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$insert into groups (name, owner_id) values ('secchk new', '00000000-0000-4000-a000-00000000000a')$$, 'rows');
+select pg_temp.chk('oversized group name', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$insert into groups (name, owner_id) values (repeat('x', 61), '00000000-0000-4000-a000-00000000000a')$$, 'denied', array['22001']);
+
+-- An old row with a long text must still get XP.
+alter table profiles disable trigger profile_text_guard_trg;
+update profiles set bio = repeat('x', 900) where id = '00000000-0000-4000-a000-00000000000a';
+alter table profiles enable trigger profile_text_guard_trg;
+update profiles set total_xp = total_xp + 1 where id = '00000000-0000-4000-a000-00000000000a';
+select pg_temp.assert('long old bio does not block XP updates', (select length(bio) = 900 and total_xp > 500 from profiles where id = '00000000-0000-4000-a000-00000000000a'));
+
+-- OAuth sign-up: nothing personal becomes public.
+insert into auth.users (id, email, aud, role, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-4000-a000-00000000000c', 'taras.shevchenko.2009@example.test', 'authenticated', 'authenticated',
+  '{"full_name":"Taras Shevchenko","name":"Taras Shevchenko","avatar_url":"https://lh3.googleusercontent.com/a/x"}', now(), now());
+select pg_temp.assert('OAuth sign-up gets a neutral public profile',
+  (select username ~ '^user_[0-9a-f]{8}$' and display_name = username and avatar_url is null
+   from profiles where id = '00000000-0000-4000-a000-00000000000c'));
+
+-- Test registry: one voter decides nothing, three agreeing users do.
+select public.observe_test('00000000-0000-4000-a000-00000000000a', 'secchk/1', 1, 5, 'SPAM');
+select public.observe_test('00000000-0000-4000-a000-00000000000a', 'secchk/1', 1, 5, 'SPAM');
+select pg_temp.assert('one user cannot set title or question count, and counts once',
+  (select title is null and question_count is null and attempts_count = 1 from tests where key = 'secchk/1'));
+insert into auth.users (id, email, aud, role, raw_user_meta_data, created_at, updated_at)
+select ('00000000-0000-4000-a000-0000000000d' || i)::uuid, 'secchk_d' || i || '@example.test', 'authenticated', 'authenticated',
+  jsonb_build_object('username', 'secchk_d' || i), now(), now() from generate_series(1, 3) i;
+select public.observe_test(('00000000-0000-4000-a000-0000000000d' || i)::uuid, 'secchk/1', 1, 22, 'Real title') from generate_series(1, 3) i;
+select pg_temp.assert('three agreeing users set them',
+  (select title = 'Real title' and question_count = 22 and attempts_count = 4 from tests where key = 'secchk/1'));
+
+-- Refund: goods go back once, balance never below zero, no second grant.
+update profiles set is_banned = false where id = '00000000-0000-4000-a000-00000000000b';
+insert into purchases (user_id, kind, ref_id, price_uah, coin_amount, status, liqpay_order_id)
+values ('00000000-0000-4000-a000-00000000000b', 'backpack', 1, 10, 1000, 'pending', 'secchk-refund');
+select pg_temp.assert('unpaid order is not refundable', public.refund_purchase('secchk-refund') = 'not_paid');
+select pg_temp.assert('order granted', public.complete_purchase('secchk-refund') = 'granted');
+update profiles set coin_balance = 400 where id = '00000000-0000-4000-a000-00000000000b';
+select pg_temp.assert('order refunded', public.refund_purchase('secchk-refund') = 'refunded');
+select pg_temp.assert('refund takes back what is left', (select coin_balance = 0 from profiles where id = '00000000-0000-4000-a000-00000000000b'));
+select pg_temp.assert('second refund and late grant do nothing',
+  public.refund_purchase('secchk-refund') = 'already_done' and public.complete_purchase('secchk-refund') = 'already_done'
+  and (select coin_balance = 0 from profiles where id = '00000000-0000-4000-a000-00000000000b'));
+
+-- Housekeeping
+update profiles set current_streak = 9, streak_freezes = 0, last_active_date = kyiv_today() - 2 where id = '00000000-0000-4000-a000-00000000000a';
+update profiles set current_streak = 9, streak_freezes = 0, last_active_date = kyiv_today() - 1 where id = '00000000-0000-4000-a000-00000000000b';
+select public.reset_broken_streaks();
+select pg_temp.assert('only the broken streak is reset',
+  (select current_streak = 0 from profiles where id = '00000000-0000-4000-a000-00000000000a') and (select current_streak = 9 from profiles where id = '00000000-0000-4000-a000-00000000000b'));
+insert into duels (id, challenger_id, opponent_id, status, expires_at, created_at) values
+  ('00000000-0000-4000-e000-000000000001', '00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b', 'pending', null, now() - interval '8 days'),
+  ('00000000-0000-4000-e000-000000000002', '00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b', 'active', now() - interval '1 hour', now()),
+  ('00000000-0000-4000-e000-000000000003', '00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b', 'active', now() + interval '1 hour', now());
+select public.expire_duels();
+select pg_temp.assert('old duels expire, a live one stays',
+  (select string_agg(status, ',' order by id) from duels where id::text like '00000000-0000-4000-e000-%') = 'expired,expired,active');
 
 -- ---------------------------------------------------------------------------
 -- Report

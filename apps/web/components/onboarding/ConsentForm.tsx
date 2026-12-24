@@ -6,9 +6,10 @@ import { PARENTAL_CONSENT_AGE, TERMS_VERSION, mayBeUnderConsentAge } from "@nmt-
 
 const inputClass = "min-h-11 w-full rounded-2xl border border-line-strong bg-card px-4";
 
-export function ConsentForm({ next = "/install" }: { next?: string }) {
+export function ConsentForm({ next = "/install", chooseUsername = false }: { next?: string; chooseUsername?: boolean }) {
   const currentYear = new Date().getFullYear();
   const [birthYear, setBirthYear] = useState("");
+  const [username, setUsername] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [parental, setParental] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -19,7 +20,8 @@ export function ConsentForm({ next = "/install" }: { next?: string }) {
   const validYear = Number.isInteger(year) && year >= 1950 && year <= maxYear;
   // Conservative (same rule as the API): if the birthday may not have happened yet, treat as younger.
   const needsParent = validYear && mayBeUnderConsentAge(year);
-  const canSubmit = validYear && accepted && (!needsParent || parental) && !busy;
+  const validUsername = !chooseUsername || /^[A-Za-z0-9_]{3,32}$/.test(username);
+  const canSubmit = validYear && validUsername && accepted && (!needsParent || parental) && !busy;
 
   const years = useMemo(() => Array.from({ length: maxYear - 1950 + 1 }, (_, i) => maxYear - i), [maxYear]);
 
@@ -32,7 +34,7 @@ export function ConsentForm({ next = "/install" }: { next?: string }) {
       const res = await fetch("/api/profile/consent", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ terms_version: TERMS_VERSION, birth_year: year, parental_consent: needsParent ? parental : false })
+        body: JSON.stringify({ terms_version: TERMS_VERSION, birth_year: year, parental_consent: needsParent ? parental : false, ...(chooseUsername ? { username } : {}) })
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -47,6 +49,25 @@ export function ConsentForm({ next = "/install" }: { next?: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-5">
+      {chooseUsername && (
+        <label className="block space-y-1">
+          <span className="font-bold">Нік на Арені</span>
+          <input
+            className={inputClass}
+            value={username}
+            onChange={(e) => setUsername(e.target.value.trim())}
+            minLength={3}
+            maxLength={32}
+            pattern="[A-Za-z0-9_]+"
+            autoComplete="nickname"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+          />
+          <span className="block text-sm text-subtle">Його бачать усі в рейтингу. Латинські літери, цифри та _, від 3 символів. Не пиши справжнє прізвище.</span>
+        </label>
+      )}
+
       <label className="block space-y-1">
         <span className="font-bold">Рік народження</span>
         <select className={inputClass} value={birthYear} onChange={(e) => setBirthYear(e.target.value)} required>

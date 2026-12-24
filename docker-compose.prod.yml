@@ -1,4 +1,4 @@
-# Production stack for nekuserver (self-hosted Supabase + Next.js web).
+# Production stack (self-hosted Supabase + Next.js web).
 # Standalone file (NOT an override of docker-compose.yml):
 #
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
@@ -199,9 +199,11 @@ services:
       # Rate limits (GoTrue-side; the gateway adds nginx limit_req on top).
       GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
       GOTRUE_RATE_LIMIT_EMAIL_SENT: "60"
-      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "150"
-      GOTRUE_RATE_LIMIT_VERIFY: "30"
-      GOTRUE_RATE_LIMIT_SIGN_IN_SIGN_UPS: "30"
+      # Per IP and 5 minutes. The website refreshes and verifies sessions for all visitors from
+      # one address, and a whole school can share one, so these must not be tight.
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "6000"
+      GOTRUE_RATE_LIMIT_VERIFY: "1000"
+      GOTRUE_RATE_LIMIT_SIGN_IN_SIGN_UPS: "300"
       GOTRUE_RATE_LIMIT_OTP: "30"
       # OAuth (enabled by the entrypoint above only when *_CLIENT_ID is non-empty).
       # Register this redirect at Google/Discord: https://api.nmt-arena.fun/auth/v1/callback
@@ -327,7 +329,7 @@ services:
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       KOFI_VERIFICATION_TOKEN: ${KOFI_VERIFICATION_TOKEN:-}
       REVENUECAT_WEBHOOK_SECRET: ${REVENUECAT_WEBHOOK_SECRET:-}
-      REVENUECAT_ALLOW_SANDBOX: ${REVENUECAT_ALLOW_SANDBOX:-true}
+      REVENUECAT_SANDBOX_USER_IDS: ${REVENUECAT_SANDBOX_USER_IDS:-}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
     ports:
       - "127.0.0.1:3110:3000"

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TERMS_VERSION } from "@nmt-arena/shared";
+import { TERMS_VERSION, isAutoUsername } from "@nmt-arena/shared";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { ConsentForm } from "@/components/onboarding/ConsentForm";
 import { formatDate } from "@/components/ui/format";
@@ -48,7 +48,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
               <li>✅ Ми не продаємо дані.</li>
               <li>✅ Акаунт і всі дані можна експортувати або видалити в налаштуваннях.</li>
             </ul>
-            <div className="mt-6"><ConsentForm next={next} /></div>
+            <div className="mt-6"><ConsentForm next={next} chooseUsername={isAutoUsername(me?.username)} /></div>
           </>
         )}
       </div>

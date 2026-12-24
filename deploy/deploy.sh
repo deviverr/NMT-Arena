@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy NMT Arena to nekuserver. Run from the Mac, repo root or anywhere:
+# Deploy NMT Arena to the server. Run from the Mac, repo root or anywhere:
 #   deploy/deploy.sh
 # Builds on the server (nothing is built locally). First deploy uploads
 # deploy/.env.production (create it with deploy/generate-secrets.sh, then

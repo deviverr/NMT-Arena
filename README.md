@@ -24,7 +24,7 @@ docker/
 deploy/          production scripts + host nginx configs + runbook (deploy/README.md)
 docker-compose.yml       local full stack
 docker-compose.dev.yml   local overrides (Postgres on 127.0.0.1:54322)
-docker-compose.prod.yml  standalone production stack (nekuserver)
+docker-compose.prod.yml  standalone production stack
 ```
 
 Product features (web): profiles, global/subject leaderboards, groups & classes (teacher fair-play
@@ -80,7 +80,7 @@ with stub certs), shellcheck, Docker image build.
 
 ## Production
 
-Self-hosted on nekuserver behind Cloudflare + host nginx. Full runbook: **[deploy/README.md](deploy/README.md)**;
+Self-hosted on the server behind Cloudflare + host nginx. Full runbook: **[deploy/README.md](deploy/README.md)**;
 release checklist: **[RELEASE.md](RELEASE.md)**.
 
 ```sh

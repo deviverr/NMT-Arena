@@ -1,4 +1,3 @@
-export * from "./anti-cheat";
 export * from "./auth";
 export * from "./coins";
 export * from "./constants";

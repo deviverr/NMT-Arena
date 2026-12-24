@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Next.js web app (standalone output). Build context is the repo root:
 #   docker build -f apps/web/Dockerfile .
-# Used by docker-compose.yml (local) and docker-compose.prod.yml (nekuserver).
+# Used by docker-compose.yml (local) and docker-compose.prod.yml.
 FROM node:20-alpine AS base
 RUN apk add --no-cache libc6-compat \
  && corepack enable \

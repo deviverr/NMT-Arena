@@ -3,7 +3,7 @@ import { storeProductId } from "@nmt-arena/shared";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { requireEnv } from "@/lib/env";
 import { readJson, serverError } from "@/lib/http";
-import { authorizationMatches, planGrant, webhookBodySchema } from "@/lib/revenuecat";
+import { GRANT_EVENT_TYPES, authorizationMatches, planGrant, webhookBodySchema, refundOrderIds, sandboxTesters } from "@/lib/revenuecat";
 import { notify } from "@/lib/notify";
 import { capture, AnalyticsEvent } from "@/lib/analytics";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -32,8 +32,31 @@ export async function POST(request: Request) {
   const body = webhookBodySchema.safeParse(await readJson(request));
   if (!body.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
-  const plan = planGrant(body.data.event, process.env.REVENUECAT_ALLOW_SANDBOX !== "false");
-  if (plan.action === "ignore") return NextResponse.json({ ok: true, ignored: plan.reason });
+  const event = body.data.event;
+  const refundIds = refundOrderIds(event);
+  if (refundIds.length > 0) {
+    try {
+      const service = createServiceSupabase();
+      for (const orderId of refundIds) {
+        const { data: result, error } = await service.rpc("refund_purchase", { p_order_id: orderId });
+        if (error) throw error;
+        if (result !== "not_found") return NextResponse.json({ ok: true, result });
+      }
+      console.error(`[webhooks/revenuecat] refund for an unknown order ${refundIds.join(" / ")}`);
+      return NextResponse.json({ ok: true, ignored: "unknown order" });
+    } catch (error) {
+      return serverError("webhooks/revenuecat", error);
+    }
+  }
+
+  const plan = planGrant(event, sandboxTesters());
+  if (plan.action === "ignore") {
+    // Money was taken but nothing is granted (or a refund was undone): someone has to look at it.
+    if (event.environment !== "SANDBOX" && (GRANT_EVENT_TYPES.has(event.type) || event.type === "REFUND_REVERSED")) {
+      console.error(`[webhooks/revenuecat] needs a manual check: ${event.type}, ${plan.reason}, event ${event.id}, txn ${event.transaction_id}`);
+    }
+    return NextResponse.json({ ok: true, ignored: plan.reason });
+  }
 
   try {
     const service = createServiceSupabase();

@@ -4,7 +4,9 @@ import { createServerSupabase } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const query = leaderboardQuerySchema.parse(Object.fromEntries(url.searchParams));
+  const parsed = leaderboardQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+  if (!parsed.success) return NextResponse.json({ error: "Некоректні параметри" }, { status: 400 });
+  const query = parsed.data;
   const supabase = createServerSupabase();
   let builder = supabase.from("leaderboard_global").select("*").limit(query.limit);
   if (query.scope === "region" && query.region) builder = builder.ilike("region", `%${query.region}%`);

@@ -17,6 +17,7 @@ const eventSchema = z.object({
   original_app_user_id: z.string().max(200).optional().nullable(),
   aliases: z.array(z.string().max(200)).max(50).optional().nullable(),
   product_id: z.string().max(200).optional().nullable(),
+  original_transaction_id: z.string().max(200).optional().nullable(),
   transaction_id: z.string().max(200).optional().nullable(),
   store: z.string().max(40).optional().nullable(),
   environment: z.string().max(20).optional().nullable(),
@@ -64,16 +65,34 @@ export type GrantPlan =
       environment: "SANDBOX" | "PRODUCTION";
     };
 
-export function planGrant(event: RevenueCatEvent, allowSandbox: boolean): GrantPlan {
+/**
+ * Sandbox purchases cost nothing, so only listed test accounts (App Review, our testers) get them.
+ * REVENUECAT_SANDBOX_USER_IDS: user ids separated by commas or spaces; empty = nobody.
+ */
+export function sandboxTesters(raw = process.env.REVENUECAT_SANDBOX_USER_IDS): Set<string> {
+  return new Set((raw ?? "").toLowerCase().split(/[\s,]+/).filter(Boolean));
+}
+
+/**
+ * A refund arrives as CANCELLATION (one-time purchases have no other reason to be cancelled).
+ * Returns the order ids it may refer to, in the format complete_store_purchase() stores.
+ */
+export function refundOrderIds(event: RevenueCatEvent): string[] {
+  const provider = providerOf(event.store);
+  if (event.type !== "CANCELLATION" || !provider) return [];
+  return [...new Set([event.transaction_id, event.original_transaction_id])].filter(Boolean).map((id) => `${provider}:${id}`);
+}
+
+export function planGrant(event: RevenueCatEvent, testers: Set<string>): GrantPlan {
   if (!GRANT_EVENT_TYPES.has(event.type)) return { action: "ignore", reason: `event ${event.type}` };
   const environment = event.environment === "SANDBOX" ? "SANDBOX" : "PRODUCTION";
-  if (environment === "SANDBOX" && !allowSandbox) return { action: "ignore", reason: "sandbox disabled" };
   const provider = providerOf(event.store);
   if (!provider) return { action: "ignore", reason: `store ${event.store ?? "unknown"}` };
   const product = event.product_id ? parseStoreProductId(event.product_id) : null;
   if (!product || !event.product_id) return { action: "ignore", reason: `product ${event.product_id ?? "missing"}` };
   const userId = userIdOf(event);
   if (!userId) return { action: "ignore", reason: "anonymous user" };
+  if (environment === "SANDBOX" && !testers.has(userId.toLowerCase())) return { action: "ignore", reason: "sandbox user not listed" };
   if (!event.transaction_id) return { action: "ignore", reason: "missing transaction" };
   return {
     action: "grant",

@@ -115,8 +115,8 @@ export function WatchAdButton({ adClient, testMode, enabled, remaining: initialR
 
   function onButton() {
     if (ad.hasAd) return void watch();
-    // No Google ad (blocked by an extension or simply no fill yet): use our own spot.
-    if (ad.status === "blocked" || ad.status === "unavailable") return void watchSpot();
+    // No Google ad (not configured, blocked by an extension or no fill yet): use our own spot.
+    if (!adClient || ad.status === "blocked" || ad.status === "unavailable") return void watchSpot();
     setMessage({ tone: "err", text: "Завантажуємо — зачекай кілька секунд і натисни ще раз." });
   }
 

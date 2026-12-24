@@ -15,7 +15,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const supabase = createServerSupabase();
   const { data: auth } = await supabase.auth.getUser();
 
-  let myGroups: { id: string; name: string; group_type: string | null; member_count: number | null; invite_code: string }[] = [];
+  let myGroups: { id: string; name: string; group_type: string | null; member_count: number | null }[] = [];
   const { data: publicGroups } = await supabase
     .from("groups")
     .select("id, name, group_type, member_count, privacy")
@@ -26,7 +26,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   if (auth.user) {
     const { data: memberships } = await supabase
       .from("group_members")
-      .select("group_id, groups(id, name, group_type, member_count, invite_code)")
+      .select("group_id, groups(id, name, group_type, member_count)")
       .eq("user_id", auth.user.id);
     myGroups = (memberships ?? [])
       .map((m) => (m as unknown as { groups: typeof myGroups[number] | null }).groups)

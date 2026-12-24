@@ -25,11 +25,13 @@ export async function POST(request: Request) {
       join_mode: body.data.join_mode,
       owner_id: auth.user.id
     })
-    .select("id, invite_code")
+    .select("id")
     .single();
   if (error || !group) return NextResponse.json({ error: "Не вдалося створити групу" }, { status: 400 });
 
   await supabase.from("group_members").insert({ group_id: group.id, user_id: auth.user.id, role: "owner" });
+  // The code is readable by members only, so ask for it after joining as the owner.
+  const { data: inviteCode } = await supabase.rpc("group_invite_code", { p_group_id: group.id });
 
-  return NextResponse.json({ id: group.id, invite_code: group.invite_code });
+  return NextResponse.json({ id: group.id, invite_code: inviteCode ?? null });
 }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { authorizationMatches, planGrant, userIdOf, webhookBodySchema, type RevenueCatEvent } from "@/lib/revenuecat";
+import { authorizationMatches, planGrant, refundOrderIds, sandboxTesters, userIdOf, webhookBodySchema, type RevenueCatEvent } from "@/lib/revenuecat";
 import { buildPushPayloads, deadTokens } from "@/lib/push";
 
 const USER = "5f0c6f0e-3c1f-4d0a-9d52-6f2d1c7a9b10";
+const TESTERS = sandboxTesters(` ${USER.toUpperCase()}, other `);
 
 function event(overrides: Partial<RevenueCatEvent> = {}): RevenueCatEvent {
   return {
@@ -29,8 +30,8 @@ describe("revenuecat webhook auth", () => {
 
 describe("revenuecat grant planning", () => {
   it("grants one-time purchases from both stores", () => {
-    expect(planGrant(event(), true)).toMatchObject({ action: "grant", kind: "backpack", provider: "app_store", userId: USER, transactionId: "2000000123" });
-    expect(planGrant(event({ type: "INITIAL_PURCHASE", store: "PLAY_STORE", product_id: "fun.nmtarena.cosmetic.gold_name" }), true)).toMatchObject({
+    expect(planGrant(event(), TESTERS)).toMatchObject({ action: "grant", kind: "backpack", provider: "app_store", userId: USER, transactionId: "2000000123" });
+    expect(planGrant(event({ type: "INITIAL_PURCHASE", store: "PLAY_STORE", product_id: "fun.nmtarena.cosmetic.gold_name" }), TESTERS)).toMatchObject({
       action: "grant",
       kind: "cosmetic",
       normalizedSlug: "gold_name",
@@ -39,20 +40,27 @@ describe("revenuecat grant planning", () => {
   });
 
   it("ignores non-purchase events, unknown stores and products", () => {
-    expect(planGrant(event({ type: "CANCELLATION" }), true).action).toBe("ignore");
-    expect(planGrant(event({ store: "STRIPE" }), true).action).toBe("ignore");
-    expect(planGrant(event({ product_id: "com.evil.backpack.x" }), true).action).toBe("ignore");
-    expect(planGrant(event({ transaction_id: null }), true).action).toBe("ignore");
+    expect(planGrant(event({ type: "CANCELLATION" }), TESTERS).action).toBe("ignore");
+    expect(planGrant(event({ store: "STRIPE" }), TESTERS).action).toBe("ignore");
+    expect(planGrant(event({ product_id: "com.evil.backpack.x" }), TESTERS).action).toBe("ignore");
+    expect(planGrant(event({ transaction_id: null }), TESTERS).action).toBe("ignore");
   });
 
   it("never grants to anonymous RevenueCat ids", () => {
-    expect(planGrant(event({ app_user_id: "$RCAnonymousID:abc", original_app_user_id: null, aliases: [] }), true).action).toBe("ignore");
+    expect(planGrant(event({ app_user_id: "$RCAnonymousID:abc", original_app_user_id: null, aliases: [] }), TESTERS).action).toBe("ignore");
     expect(userIdOf(event({ app_user_id: "$RCAnonymousID:abc", aliases: ["$RCAnonymousID:abc", USER] }))).toBe(USER);
   });
 
-  it("honours the sandbox switch", () => {
-    expect(planGrant(event({ environment: "SANDBOX" }), false).action).toBe("ignore");
-    expect(planGrant(event({ environment: "SANDBOX" }), true)).toMatchObject({ action: "grant", environment: "SANDBOX" });
+  it("grants sandbox purchases to listed testers only", () => {
+    expect(planGrant(event({ environment: "SANDBOX" }), new Set()).action).toBe("ignore");
+    expect(planGrant(event({ environment: "SANDBOX" }), TESTERS)).toMatchObject({ action: "grant", environment: "SANDBOX" });
+  });
+
+  it("maps a refund to the stored order", () => {
+    expect(refundOrderIds(event({ type: "CANCELLATION" }))).toEqual(["app_store:2000000123"]);
+    expect(refundOrderIds(event({ type: "CANCELLATION", store: "PLAY_STORE", transaction_id: "b", original_transaction_id: "a" }))).toEqual(["play_store:b", "play_store:a"]);
+    expect(refundOrderIds(event())).toEqual([]);
+    expect(sandboxTesters("").size).toBe(0);
   });
 
   it("validates the payload envelope", () => {

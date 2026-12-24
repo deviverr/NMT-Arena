@@ -42,6 +42,12 @@ export async function POST(request: Request) {
     const { data: freezes, error: fError } = await service.rpc("grant_supporter_freezes");
     if (fError) throw fError;
 
+    const { data: brokenStreaks, error: bError } = await service.rpc("reset_broken_streaks");
+    if (bError) throw bError;
+
+    const { data: expiredDuels, error: dError } = await service.rpc("expire_duels");
+    if (dError) throw dError;
+
     const { data: retention, error: rError } = await service.rpc("apply_retention");
     if (rError) throw rError;
 
@@ -52,6 +58,8 @@ export async function POST(request: Request) {
       ok: true,
       seasons,
       retention,
+      streaks_reset: brokenStreaks ?? 0,
+      duels_expired: expiredDuels ?? 0,
       challenges_created: (created ?? []).map((c) => c.date),
       supporter_freezes_granted: freezes ?? 0
     });

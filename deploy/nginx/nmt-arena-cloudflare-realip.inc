@@ -1,5 +1,5 @@
 # Cloudflare edge ranges (https://www.cloudflare.com/ips/) -> real visitor IP.
-# Same list as the other sites on nekuserver. Install to /etc/nginx/snippets/.
+# Same list as the other sites on the server. Install to /etc/nginx/snippets/.
 set_real_ip_from 173.245.48.0/20;
 set_real_ip_from 103.21.244.0/22;
 set_real_ip_from 103.22.200.0/22;
