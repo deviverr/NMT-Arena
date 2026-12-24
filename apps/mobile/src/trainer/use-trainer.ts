@@ -7,7 +7,7 @@ import {
   sessionSubmissionSchema,
   type SessionResult
 } from "@nmt-arena/shared";
-import { SUBMIT_RETRY_DELAYS, type ZnoResult } from "@nmt-arena/zno-tracker";
+import { SUBMIT_RETRY_DELAYS, TOO_LATE_MESSAGE_UA, isTooLateToStart, type ZnoResult } from "@nmt-arena/zno-tracker";
 import { ApiError, api } from "@/lib/api";
 import type { PageMessage } from "./protocol";
 import { awayEnd, awayRestart, awayStart, emptyAway, mergeAppSignals, type AppAway } from "./signals";
@@ -65,6 +65,7 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
   const latched = useRef(false);
   const away = useRef<AppAway>(emptyAway());
   const answered = useRef(new Set<number>());
+  const firstAnswerAt = useRef<number | null>(null);
   const patch = (next: Partial<TrainerState>) => setState((s) => ({ ...s, ...next }));
 
   useEffect(() => {
@@ -92,6 +93,10 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
     if (!current || attempt.current || starting.current === current.url || latched.current) return;
     if (!userId) {
       patch({ phase: "login", message: "Увійди в НМТ Арену, щоб тест приніс XP." });
+      return;
+    }
+    if (isTooLateToStart(firstAnswerAt.current, Date.now())) {
+      patch({ phase: "error", message: TOO_LATE_MESSAGE_UA });
       return;
     }
     starting.current = current.url;
@@ -212,7 +217,11 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
             // New page: an unsubmitted attempt stays on the server and simply expires.
             attempt.current = null;
             latched.current = false;
+          }
+          if (!attempt.current) {
+            // A (re)loaded page starts without answers.
             answered.current = new Set();
+            firstAnswerAt.current = null;
           }
           if (message.test) {
             page.current = { url: message.url, title: message.test.title, count: message.test.question_count };
@@ -238,7 +247,8 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
             if (!answered.current.size) away.current = awayRestart(away.current, Date.now());
             if (message.question) answered.current.add(message.question);
             patch({ answered: answered.current.size });
-            if (!attempt.current) void start();
+            firstAnswerAt.current ??= Date.now();
+            if (!attempt.current && !isTooLateToStart(firstAnswerAt.current, Date.now())) void start();
           } else if (message.kind === "paste") {
             setState((s) => ({ ...s, distractions: s.distractions + 1, message: "Вставлення тексту під час тесту зменшує XP" }));
           } else if (message.kind === "ai-extension") {

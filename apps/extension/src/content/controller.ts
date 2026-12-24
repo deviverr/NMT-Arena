@@ -1,5 +1,5 @@
 import { browser } from "wxt/browser";
-import { SUBMIT_RETRY_DELAYS } from "@nmt-arena/zno-tracker";
+import { SUBMIT_RETRY_DELAYS, TOO_LATE_MESSAGE_UA, isTooLateToStart } from "@nmt-arena/zno-tracker";
 import type { LastResult, Message, SubmitReply } from "../lib/messages";
 import { send } from "../lib/runtime";
 import { isXhrResultMessage } from "../lib/xhr";
@@ -47,7 +47,8 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
   let startTerminal = false;
   let needsTerms = false;
   let latched = false;
-  let answered = false;
+  let firstAnswerAt: number | null = null;
+  const tooLate = () => isTooLateToStart(firstAnswerAt, Date.now());
 
   hud.setState("active");
   hud.setStarted(Date.now());
@@ -56,7 +57,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
     if (latched) return;
     switch (kind) {
       case "return":
-        if (!answered) break; // time away counts from the first answer
+        if (firstAnswerAt === null) break; // time away counts from the first answer
         hud.nudge(NUDGE);
         hud.setIntegrity("warn", "Було відволікання");
         break;
@@ -69,8 +70,8 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
         hud.setIntegrity("bad", "ШІ-розширення");
         break;
       case "answer":
-        answered = true;
-        if (!attempt && !starting && !startTerminal && !needsTerms) void start();
+        firstAnswerAt ??= Date.now();
+        if (!attempt && !starting && !startTerminal && !needsTerms && !tooLate()) void start();
         break;
       default:
         break;
@@ -80,23 +81,29 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
 
   async function start() {
     if (attempt || starting || latched) return;
+    if (tooLate()) {
+      hud.showMessage(TOO_LATE_MESSAGE_UA);
+      return;
+    }
     starting = true;
     try {
       const reply = await send({ type: "attempt:start", test_url: url, question_count: info!.question_count, title: info!.title });
+      if (latched) return; // the test is over and its outcome is already shown
+      const askedForTerms = needsTerms;
+      needsTerms = reply !== null && !reply.ok && reply.reason === "terms";
       if (!reply) {
         hud.showMessage("Розширення перезапускається — онови сторінку.");
         return;
       }
       if (reply.ok) {
         attempt = { id: reply.attempt_id, startedAt: reply.started_at };
-        needsTerms = false;
         hud.setStarted(reply.started_at);
         hud.showMessage("Спробу розпочато. Результат зарахується автоматично.");
       } else if (reply.reason === "not_connected") {
         hud.showLogin();
       } else if (reply.reason === "terms") {
-        needsTerms = true;
-        hud.showTerms(() => void send({ type: "welcome:open" }));
+        // Don't reopen a panel the student has collapsed on every return to the tab.
+        if (!askedForTerms) hud.showTerms(() => void send({ type: "welcome:open" }));
       } else {
         startTerminal = Boolean(reply.terminal);
         hud.showMessage(`Не вдалося розпочати спробу: ${reply.message ?? "помилка"}`);
@@ -113,10 +120,11 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
   };
   browser.storage.onChanged.addListener(onStorage);
   // The student comes back after accepting the rules in another tab.
-  const onVisible = () => {
+  const onReturn = () => {
     if (needsTerms && doc.visibilityState === "visible") void start();
   };
-  doc.addEventListener("visibilitychange", onVisible);
+  doc.addEventListener("visibilitychange", onReturn);
+  win.addEventListener("focus", onReturn);
 
   // ---- result detection -------------------------------------------------------
   // 1) Preferred: the "finish test" XHR response relayed by the MAIN-world tap (zno-xhr.content.ts).
@@ -151,7 +159,8 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
     observer.disconnect();
     win.removeEventListener("message", onWindowMessage);
     browser.storage.onChanged.removeListener(onStorage);
-    doc.removeEventListener("visibilitychange", onVisible);
+    doc.removeEventListener("visibilitychange", onReturn);
+    win.removeEventListener("focus", onReturn);
     tracker.stop();
     hud.stopTimer();
     void submit(result);
@@ -165,7 +174,9 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
           ? "Результат не зараховано: спроба ще не встигла розпочатися."
           : needsTerms
             ? "Результат не зараховано: спершу прийми правила на nmt-arena.fun/welcome."
-            : "Результат не зараховано: спробу не було розпочато. Увійди в НМТ Арену до початку тесту."
+            : tooLate()
+              ? "Результат не зараховано: спроба не розпочалася на початку тесту."
+              : "Результат не зараховано: спробу не було розпочато. Увійди в НМТ Арену до початку тесту."
       );
       return;
     }

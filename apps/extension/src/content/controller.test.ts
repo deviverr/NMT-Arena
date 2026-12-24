@@ -79,6 +79,21 @@ describe("sending the result from the test page", () => {
     expect(root.querySelector(".toast")?.textContent).toContain("+80 XP");
   });
 
+  it("does not start an attempt deep into a test, which would look like cheating", async () => {
+    startReply = { ok: false, reason: "terms" };
+    const root = await finishTest(async (hud) => {
+      document.querySelector("#wrap .task-card[id^='q'] input[type='radio']")!.dispatchEvent(new Event("change", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(61_000);
+      startReply = null;
+      send.mockClear();
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(hud.querySelector(".msg")?.textContent).toContain("почни тест заново");
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(root.querySelector(".msg")?.textContent).toContain("не зараховано");
+  });
+
   it("names the rules as the reason when they were never accepted", async () => {
     startReply = { ok: false, reason: "terms" };
     const root = await finishTest();
