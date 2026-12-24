@@ -150,7 +150,7 @@ $$;
 -- U+200D stays allowed inside a name (joined emoji), but a name needs something visible.
 create or replace function private.is_allowed_name(p_name text) returns boolean
 language sql immutable set search_path = public as $$
-  select p_name !~ U&'[\0001-\001F\007F-\009F\200B\200C\200E\200F\2028-\202E\2060-\2069\FEFF]'
+  select p_name !~ U&'[\0001-\001F\007F-\009F\061C\200B\200C\200E\200F\2028-\202E\2060-\2069\FEFF]'
     and regexp_replace(p_name, U&'[\\s\00A0\00AD\034F\115F\1160\17B4\17B5\180B-\180E\2000-\200D\202F\205F\2800\3000\3164\FE00-\FE0F\FFA0]', '', 'g') <> ''
 $$;
 
