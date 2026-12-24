@@ -146,8 +146,8 @@ export class SignalTracker {
     this.onEvent("answer", question);
   };
 
-  /** The test begins with the first answer: time the page spent in the background before it doesn't count. */
-  private restartAway() {
+  /** The test begins with the first answer (or with a later attempt): time in the background before it doesn't count. */
+  restartAway() {
     const now = this.now();
     this.hiddenMs = this.blurMs = 0;
     // Still away right now: that span counts from this moment.

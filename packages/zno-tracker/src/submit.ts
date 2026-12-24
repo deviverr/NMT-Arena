@@ -29,4 +29,7 @@ export function isTooLateToStart(firstAnswerAt: number | null, now: number): boo
   return firstAnswerAt !== null && now - firstAnswerAt > LATE_START_MS;
 }
 
+/** Pauses before asking for an attempt again after a network or server failure. */
+export const START_RETRY_DELAYS = [5000, 15_000, 30_000];
+
 export const TOO_LATE_MESSAGE_UA = "Цей тест не зарахується: спроба не розпочалася на його початку. Онови сторінку й почни тест заново.";

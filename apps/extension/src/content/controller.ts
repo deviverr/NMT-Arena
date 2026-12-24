@@ -1,5 +1,5 @@
 import { browser } from "wxt/browser";
-import { SUBMIT_RETRY_DELAYS, TOO_LATE_MESSAGE_UA, isTooLateToStart } from "@nmt-arena/zno-tracker";
+import { START_RETRY_DELAYS, SUBMIT_RETRY_DELAYS, TOO_LATE_MESSAGE_UA, isTooLateToStart } from "@nmt-arena/zno-tracker";
 import type { LastResult, Message, SubmitReply } from "../lib/messages";
 import { send } from "../lib/runtime";
 import { isXhrResultMessage } from "../lib/xhr";
@@ -46,6 +46,10 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
   let starting = false;
   let startTerminal = false;
   let needsTerms = false;
+  /** The last start failed on the network or the server, so it is worth repeating. */
+  let startFailed = false;
+  let startRetries = 0;
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
   let latched = false;
   let firstAnswerAt: number | null = null;
   const tooLate = () => isTooLateToStart(firstAnswerAt, Date.now());
@@ -71,7 +75,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
         break;
       case "answer":
         firstAnswerAt ??= Date.now();
-        if (!attempt && !starting && !startTerminal && !needsTerms && !tooLate()) void start();
+        if (!attempt && !starting && !startTerminal && !needsTerms && (startFailed || !tooLate())) void start();
         break;
       default:
         break;
@@ -81,8 +85,11 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
 
   async function start() {
     if (attempt || starting || latched) return;
+    if (startTimer) clearTimeout(startTimer);
+    startTimer = null;
     if (tooLate()) {
-      hud.showMessage(TOO_LATE_MESSAGE_UA);
+      needsTerms = startFailed = false;
+      hud.showMessage(TOO_LATE_MESSAGE_UA, true);
       return;
     }
     starting = true;
@@ -91,12 +98,16 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
       if (latched) return; // the test is over and its outcome is already shown
       const askedForTerms = needsTerms;
       needsTerms = reply !== null && !reply.ok && reply.reason === "terms";
+      startFailed = reply !== null && !reply.ok && reply.reason === "error" && !reply.terminal;
+      const retryDelay = startFailed ? START_RETRY_DELAYS[startRetries++] : undefined;
+      if (retryDelay !== undefined) startTimer = setTimeout(() => void start(), retryDelay);
       if (!reply) {
         hud.showMessage("Розширення перезапускається — онови сторінку.");
         return;
       }
       if (reply.ok) {
         attempt = { id: reply.attempt_id, startedAt: reply.started_at };
+        if (firstAnswerAt !== null) tracker.restartAway(); // time away before the attempt is not held against the student
         hud.setStarted(reply.started_at);
         hud.showMessage("Спробу розпочато. Результат зарахується автоматично.");
       } else if (reply.reason === "not_connected") {
@@ -156,6 +167,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
     if (latched) return;
     latched = true;
     if (debounce) clearTimeout(debounce);
+    if (startTimer) clearTimeout(startTimer);
     observer.disconnect();
     win.removeEventListener("message", onWindowMessage);
     browser.storage.onChanged.removeListener(onStorage);

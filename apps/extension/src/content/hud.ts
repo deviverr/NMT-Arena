@@ -253,8 +253,9 @@ export class ArenaHUD {
     this.showAction(message, "Надіслати ще раз", onRetry);
   }
 
-  showMessage(message: string) {
+  showMessage(message: string, important = false) {
     this.q(".slot")?.replaceChildren(this.el("div", "msg", message));
+    if (important) this.expand();
   }
 
   showResult(result: SubmitResult) {

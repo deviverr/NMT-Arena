@@ -7,7 +7,7 @@ import {
   sessionSubmissionSchema,
   type SessionResult
 } from "@nmt-arena/shared";
-import { SUBMIT_RETRY_DELAYS, TOO_LATE_MESSAGE_UA, isTooLateToStart, type ZnoResult } from "@nmt-arena/zno-tracker";
+import { START_RETRY_DELAYS, SUBMIT_RETRY_DELAYS, TOO_LATE_MESSAGE_UA, isTooLateToStart, type ZnoResult } from "@nmt-arena/zno-tracker";
 import { ApiError, api } from "@/lib/api";
 import type { PageMessage } from "./protocol";
 import { awayEnd, awayRestart, awayStart, emptyAway, mergeAppSignals, type AppAway } from "./signals";
@@ -66,6 +66,10 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
   const away = useRef<AppAway>(emptyAway());
   const answered = useRef(new Set<number>());
   const firstAnswerAt = useRef<number | null>(null);
+  /** The last start failed on the network or the server, so it is worth repeating. */
+  const startFailed = useRef(false);
+  const startRetries = useRef(0);
+  const [startRetry, setStartRetry] = useState<{ delay: number } | null>(null);
   const patch = (next: Partial<TrainerState>) => setState((s) => ({ ...s, ...next }));
 
   useEffect(() => {
@@ -96,10 +100,13 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
       return;
     }
     if (isTooLateToStart(firstAnswerAt.current, Date.now())) {
+      startFailed.current = false;
       patch({ phase: "error", message: TOO_LATE_MESSAGE_UA });
       return;
     }
     starting.current = current.url;
+    startFailed.current = false;
+    setStartRetry(null);
     patch({ phase: "starting", message: null });
     try {
       // First, or the server could hand out the unsent test's attempt again.
@@ -117,14 +124,17 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
       });
       attemptStartResponseSchema.parse(raw);
       const { attempt_id } = raw as { attempt_id: string };
-      if (page.current?.url !== current.url) return; // navigated away meanwhile
+      if (page.current?.url !== current.url || latched.current) return; // navigated away or finished meanwhile
       const startedAt = Date.now();
       attempt.current = { id: attempt_id, userId, startedAt, url: current.url };
       away.current = awayRestart(away.current, startedAt);
       setState((s) => ({ ...s, phase: "active", startedAt, message: s.message ?? "Спробу розпочато. Результат зарахується автоматично." }));
     } catch (error) {
-      if (page.current?.url !== current.url) return;
+      if (page.current?.url !== current.url || latched.current) return;
       const status = error instanceof ApiError ? error.status : 0;
+      startFailed.current = status === 0 || status === 429 || status >= 500;
+      const delay = startFailed.current ? START_RETRY_DELAYS[startRetries.current++] : undefined;
+      if (delay !== undefined) setStartRetry({ delay });
       patch({
         phase: status === 401 ? "login" : "error",
         message: status === 401 ? "Сесія завершилась — увійди знову." : `Не вдалося розпочати спробу: ${error instanceof Error ? error.message : "помилка"}`
@@ -179,7 +189,7 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
     async (result: ZnoResult, pageSignals: Extract<PageMessage, { type: "result" }>["signals"]) => {
       const current = attempt.current;
       if (!current) {
-        patch({ phase: "done", message: "Результат не зараховано: спробу не було розпочато. Увійди до початку тесту." });
+        patch({ phase: "done", message: userId ? "Результат не зараховано: спроба не розпочалася на початку тесту." : "Результат не зараховано: увійди в НМТ Арену до початку тесту." });
         return;
       }
       patch({ phase: "sending", message: `Результат: ${result.score} з ${result.total_questions}. Надсилаю…` });
@@ -206,7 +216,7 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
       await saveUnsent({ user_id: current.userId, started_at: current.startedAt, conflicts: 0, payload: payload.data });
       await deliver(current);
     },
-    [deliver]
+    [deliver, userId]
   );
 
   const onPageMessage = useCallback(
@@ -222,6 +232,9 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
             // A (re)loaded page starts without answers.
             answered.current = new Set();
             firstAnswerAt.current = null;
+            startFailed.current = false;
+            startRetries.current = 0;
+            setStartRetry(null);
           }
           if (message.test) {
             page.current = { url: message.url, title: message.test.title, count: message.test.question_count };
@@ -248,7 +261,7 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
             if (message.question) answered.current.add(message.question);
             patch({ answered: answered.current.size });
             firstAnswerAt.current ??= Date.now();
-            if (!attempt.current && !isTooLateToStart(firstAnswerAt.current, Date.now())) void start();
+            if (!attempt.current && (startFailed.current || !isTooLateToStart(firstAnswerAt.current, Date.now()))) void start();
           } else if (message.kind === "paste") {
             setState((s) => ({ ...s, distractions: s.distractions + 1, message: "Вставлення тексту під час тесту зменшує XP" }));
           } else if (message.kind === "ai-extension") {
@@ -268,6 +281,12 @@ export function useTrainer(userId: string | null, onFinished?: () => void) {
     },
     [start, submit]
   );
+
+  useEffect(() => {
+    if (!startRetry) return;
+    const timer = setTimeout(() => void start(), startRetry.delay);
+    return () => clearTimeout(timer);
+  }, [startRetry, start]);
 
   // Signing in while a test page is open starts the attempt right away.
   useEffect(() => {

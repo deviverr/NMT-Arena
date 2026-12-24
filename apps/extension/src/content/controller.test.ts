@@ -91,7 +91,19 @@ describe("sending the result from the test page", () => {
       expect(hud.querySelector(".msg")?.textContent).toContain("почни тест заново");
     });
     expect(send).not.toHaveBeenCalled();
-    expect(root.querySelector(".msg")?.textContent).toContain("не зараховано");
+    expect(root.querySelector(".msg")?.textContent).toContain("на початку тесту");
+  });
+
+  it("asks for the attempt again after a network failure, without waiting for an answer", async () => {
+    startReply = { ok: false, reason: "error", message: "offline" };
+    submitReply = { ok: true, result: RESULT } as SubmitReply;
+    await finishTest(async (hud) => {
+      expect(hud.querySelector(".msg")?.textContent).toContain("Не вдалося розпочати");
+      startReply = null;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(hud.querySelector(".msg")?.textContent).toContain("Спробу розпочато");
+    });
+    expect(submits()).toBe(1);
   });
 
   it("names the rules as the reason when they were never accepted", async () => {
