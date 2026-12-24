@@ -45,6 +45,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
   let attempt: { id: string; startedAt: number } | null = null;
   let starting = false;
   let startTerminal = false;
+  let needsTerms = false;
   let latched = false;
   let answered = false;
 
@@ -69,7 +70,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
         break;
       case "answer":
         answered = true;
-        if (!attempt && !starting && !startTerminal) void start();
+        if (!attempt && !starting && !startTerminal && !needsTerms) void start();
         break;
       default:
         break;
@@ -88,10 +89,14 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
       }
       if (reply.ok) {
         attempt = { id: reply.attempt_id, startedAt: reply.started_at };
+        needsTerms = false;
         hud.setStarted(reply.started_at);
         hud.showMessage("Спробу розпочато. Результат зарахується автоматично.");
       } else if (reply.reason === "not_connected") {
         hud.showLogin();
+      } else if (reply.reason === "terms") {
+        needsTerms = true;
+        hud.showTerms(() => void send({ type: "welcome:open" }));
       } else {
         startTerminal = Boolean(reply.terminal);
         hud.showMessage(`Не вдалося розпочати спробу: ${reply.message ?? "помилка"}`);
@@ -107,6 +112,11 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
     if (area === "local" && changes.session?.newValue && !attempt && !latched) void start();
   };
   browser.storage.onChanged.addListener(onStorage);
+  // The student comes back after accepting the rules in another tab.
+  const onVisible = () => {
+    if (needsTerms && doc.visibilityState === "visible") void start();
+  };
+  doc.addEventListener("visibilitychange", onVisible);
 
   // ---- result detection -------------------------------------------------------
   // 1) Preferred: the "finish test" XHR response relayed by the MAIN-world tap (zno-xhr.content.ts).
@@ -141,6 +151,7 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
     observer.disconnect();
     win.removeEventListener("message", onWindowMessage);
     browser.storage.onChanged.removeListener(onStorage);
+    doc.removeEventListener("visibilitychange", onVisible);
     tracker.stop();
     hud.stopTimer();
     void submit(result);
@@ -152,7 +163,9 @@ export function runZnoContent(doc: Document = document, win: Window = window) {
       hud.showMessage(
         starting
           ? "Результат не зараховано: спроба ще не встигла розпочатися."
-          : "Результат не зараховано: спробу не було розпочато. Увійди в НМТ Арену до початку тесту."
+          : needsTerms
+            ? "Результат не зараховано: спершу прийми правила на nmt-arena.fun/welcome."
+            : "Результат не зараховано: спробу не було розпочато. Увійди в НМТ Арену до початку тесту."
       );
       return;
     }
