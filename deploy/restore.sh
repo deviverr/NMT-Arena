@@ -25,6 +25,8 @@ if [ -f "$src" ]; then
 fi
 remote "test -s '$src'" || { echo "not found on server: $src" >&2; exit 1; }
 
+remote "gunzip -t '$src'" || { echo "damaged backup: $src" >&2; exit 1; }
+
 echo "About to restore $src into PRODUCTION ($NMT_HOST)."
 echo "A safety backup is taken first. Type 'restore production' to continue:"
 read -r answer
@@ -35,6 +37,7 @@ remote "$NMT_COMPOSE exec -T backup /backup.sh"
 echo "==> stopping api + web"
 remote "$NMT_COMPOSE stop web rest auth"
 echo "==> restoring"
+remote "$NMT_COMPOSE exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q" < "$here/restore-prepare.sql"
 remote "gunzip -c '$src' | $NMT_COMPOSE exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=0 -q" \
   | tail -20
 echo "==> starting (db-init re-applies grants, rest reloads schema)"
