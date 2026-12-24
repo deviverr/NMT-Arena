@@ -1,4 +1,4 @@
-# NMT Arena extension — store submission guide (v1.1.0)
+# NMT Arena extension — store submission guide (v1.1.1)
 
 v1.1.0 = the beta (Chrome-only, v1.0) UX — popup tabs, гривеньки, inventory, theme, badges, HUD, «Бета» badge —
 rebuilt on the cross-browser WXT codebase with server-issued attempts and fair-play signals.
@@ -142,7 +142,7 @@ Certify: not sold to third parties; not used for unrelated purposes; not used fo
 - Source code: upload `release/nmt-arena-<v>-sources.zip` (contains `SOURCE_README.md` with exact build steps; code is minified by Vite).
 - Manifest declares `data_collection_permissions.required = ["authenticationInfo", "websiteActivity", "websiteContent"]` (Firefox built-in consent). `strict_min_version` is `140.0` (also covers `world: "MAIN"`, Firefox 128+). `web-ext lint`: 0 errors; 1 warning that Firefox for Android needs 142 for this key.
 - Firefox MV3 shows host permissions at install; if a user revokes them, the onboarding page shows a "Дозволити доступ" button (`permissions.request`).
-- Reviewer notes (paste): "Test on https://zno.osvita.ua/mathematics/846/ — answer any questions, press 'Завершити тест'. A test account can be created at https://nmt-arena.fun/register. The `tabs` permission is optional and requested only from the popup/onboarding toggle (fair-play mode); it's used only to match tab URLs against AI hostnames listed in packages/shared/src/integrity.ts."
+- Reviewer notes (paste): "Test on https://zno.osvita.ua/mathematics/846/ — answer any questions, press 'Завершити тест'. A test account can be created at https://nmt-arena.fun/login. The `tabs` permission is optional and requested only from the popup/onboarding toggle (fair-play mode); it's used only to match tab URLs against AI hostnames listed in packages/shared/src/integrity.ts."
 - Other `web-ext lint` warnings: 2× `UNSAFE_VAR_ASSIGNMENT` from React DOM internals in the popup/onboarding chunk (not our code). Our code uses no `innerHTML` (the XHR result is parsed with `DOMParser` into an inert document).
 
 ## 4. Safari (macOS + iOS)

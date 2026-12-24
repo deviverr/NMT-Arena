@@ -136,11 +136,11 @@ select pg_temp.assert('generic: authenticated executes only allow-listed SECURIT
   not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'EXECUTE')
                 and p.proname not in ('get_my_profile', 'join_group_by_code', 'respond_group_join_request',
-                                      'group_invite_code', 'group_integrity_report', 'equip_loadout')),
+                                      'group_invite_code', 'group_integrity_report', 'equip_loadout', 'request_friend')),
   coalesce((select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'EXECUTE')
               and p.proname not in ('get_my_profile', 'join_group_by_code', 'respond_group_join_request',
-                                    'group_invite_code', 'group_integrity_report', 'equip_loadout')), ''));
+                                    'group_invite_code', 'group_integrity_report', 'equip_loadout', 'request_friend')), ''));
 select pg_temp.assert('generic: every public/private function pins search_path',
   not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname in ('public', 'private')

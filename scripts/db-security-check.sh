@@ -1,11 +1,13 @@
 #!/bin/sh
-# Run scripts/db-security-check.sql against the local Docker DB.
+# Run scripts/db-security-check.sql against a local Docker DB.
 #   COMPOSE_PROJECT=nmtbeta scripts/db-security-check.sh
+#   COMPOSE_PROJECT=nmtrel COMPOSE_FILE=docker-compose.prod.yml ENV_FILE=/path/test.env scripts/db-security-check.sh
 # Exits non-zero if any check FAILs. Makes no persistent changes (rollback).
 set -e
 cd "$(dirname "$0")/.."
 PROJECT="${COMPOSE_PROJECT:-nmtbeta}"
-DC="docker compose -p $PROJECT --env-file .env.docker"
+ENV_FILE="${ENV_FILE:-.env.docker}"
+DC="docker compose -p $PROJECT -f ${COMPOSE_FILE:-docker-compose.yml} --env-file $ENV_FILE"
 fail=0
 
 OUT=$(mktemp)
@@ -19,7 +21,7 @@ rm -f "$OUT"
 
 # authenticator (PostgREST login role) must accept POSTGRES_PASSWORD over TCP,
 # i.e. db-init synced it (the old bootstrap hard-coded 'postgres').
-PW=$(grep '^POSTGRES_PASSWORD=' .env.docker | cut -d= -f2-)
+PW=$(grep '^POSTGRES_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)
 if $DC exec -T -e PGPASSWORD="$PW" db psql -h db -U authenticator -d postgres -X -tAc "select 1" >/dev/null 2>&1; then
   echo "PASS  authenticator login with POSTGRES_PASSWORD"
 else

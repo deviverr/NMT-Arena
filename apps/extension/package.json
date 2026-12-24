@@ -15,7 +15,6 @@
     "build:dev": "wxt build -b chrome --mv3 --mode development",
     "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
     "zip": "node scripts/zip.mjs",
-    "safari:convert": "node scripts/safari.mjs",
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "wxt prepare && tsc -p tsconfig.json --noEmit",
     "test": "vitest run"

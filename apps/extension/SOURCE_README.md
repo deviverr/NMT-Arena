@@ -1,7 +1,7 @@
 # NMT Arena browser extension — source build instructions (for AMO reviewers)
 
 This archive is a subset of the NMT Arena pnpm monorepo: the extension (`apps/extension`)
-and its only workspace dependency (`packages/shared`). No code is generated remotely,
+and its workspace dependencies (`packages/shared`, `packages/zno-tracker`). No code is generated remotely,
 no obfuscation is used; the output is produced by WXT (Vite + Rollup + esbuild minifier).
 
 ## Environment used for the submitted build
@@ -35,6 +35,7 @@ Optional build variables (defaults shown): `VITE_API_URL=https://nmt-arena.fun`,
 - `apps/extension/src/entrypoints/zno-xhr.content.ts` — MAIN-world tap of the site's own "finish test" XHR (forwards the response via `window.postMessage`; validated in `src/lib/xhr.ts`)
 - `apps/extension/src/entrypoints/auth.content.ts` — nmt-arena.fun session bridge (same-origin fetch)
 - `apps/extension/src/entrypoints/popup`, `onboarding` — React UI
+- `packages/zno-tracker/src` — zno.osvita.ua page parsing, result detection and fair-play signals
 - `packages/shared/src` — zod schemas and integrity rules shared with the website
 
 Tests: `pnpm --filter @nmt-arena/extension test` (fixtures are real zno.osvita.ua HTML).

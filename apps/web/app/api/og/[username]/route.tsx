@@ -1,4 +1,4 @@
-import { ImageResponse } from "@vercel/og";
+import { ImageResponse } from "next/og";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 export const runtime = "edge";
@@ -15,11 +15,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ user
     (
       <div style={{ width: "1200px", height: "630px", display: "flex", flexDirection: "column", justifyContent: "center", padding: "70px", background: "linear-gradient(135deg,#D4EDDA,#1B8A4C)", color: "#062E18", fontFamily: "sans-serif" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 18, fontSize: 36, fontWeight: 900 }}>
-          <img src={iconUrl} width="56" height="56" style={{ objectFit: "contain" }} />
+          <img alt="" src={iconUrl} width="56" height="56" style={{ objectFit: "contain" }} />
           НМТ Арена
         </div>
         <div style={{ marginTop: 60, fontSize: 78, fontWeight: 900 }}>{name}</div>
-        <div style={{ marginTop: 20, fontSize: 42, fontWeight: 800 }}>{xp.toLocaleString("uk-UA")} XP · {visible?.current_rank ?? "🎒 Школяр"}</div>
+        <div style={{ marginTop: 20, fontSize: 42, fontWeight: 800 }}>{`${xp.toLocaleString("uk-UA")} XP · ${visible?.current_rank ?? "🎒 Школяр"}`}</div>
         <div style={{ marginTop: 70, fontSize: 30 }}>Змагайся з усією Україною на nmt-arena.fun</div>
       </div>
     ),

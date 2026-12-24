@@ -19,7 +19,7 @@ app dir `/home/deploy/nmt-arena`, compose project `nmt-arena` (`docker-compose.p
 | Area | Keys | Notes |
 |---|---|---|
 | Core secrets | `POSTGRES_PASSWORD`, `JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `CRON_SECRET`, `ADMIN_RESET_PASSWORD` | generated |
-| Origins | `SITE_URL`, `API_EXTERNAL_URL`, `URI_ALLOW_LIST` | `https://nmt-arena.fun/**,https://www.nmt-arena.fun/**` |
+| Origins | `SITE_URL`, `API_EXTERNAL_URL`, `URI_ALLOW_LIST` | `https://nmt-arena.fun/**,https://www.nmt-arena.fun/**,nmtarena://**` (the last one is the mobile app) |
 | Email | `RESEND_API_KEY`, `EMAIL_FROM`, `MAILER_AUTOCONFIRM=false` | GoTrue uses Resend SMTP automatically |
 | OAuth | `GOOGLE_*`, `DISCORD_*` | redirect `https://api.nmt-arena.fun/auth/v1/callback` |
 | Captcha | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `CAPTCHA_ENABLED` | enforced by default when both keys are set |
@@ -63,7 +63,7 @@ cd apps/extension
 pnpm build              # chrome + firefox + safari (.output/)
 pnpm lint:firefox       # web-ext lint
 pnpm zip                # store zips
-pnpm safari:convert     # Xcode project for Safari (Mac/iOS)
+pnpm build:safari         # then open safari/NMT Arena in Xcode on a Mac (STORE_SUBMISSION.md, section 4)
 ```
 See `apps/extension/STORE_SUBMISSION.md`. After approval set the store URLs in `.env.production`
 and redeploy. If the extension uses `chrome.identity` OAuth, add `https://<ext-id>.chromiumapp.org/**`
