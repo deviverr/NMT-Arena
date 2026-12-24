@@ -13,6 +13,20 @@ export function createSupabaseServiceClient(url: string, serviceRoleKey: string,
   });
 }
 
+/**
+ * Client that acts as the holder of `accessToken` (RLS applies), for server routes called with
+ * `Authorization: Bearer …` (mobile app). `auth.getUser()` validates that same token with GoTrue.
+ */
+export function createSupabaseTokenClient(url: string, anonKey: string, accessToken: string, customFetch?: typeof fetch) {
+  const client = createClient<Database>(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${accessToken}` }, ...(customFetch ? { fetch: customFetch } : {}) },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+  const getUser = client.auth.getUser.bind(client.auth);
+  client.auth.getUser = (jwt?: string) => getUser(jwt ?? accessToken);
+  return client;
+}
+
 export function createSupabaseServerClient(
   url: string,
   anonKey: string,

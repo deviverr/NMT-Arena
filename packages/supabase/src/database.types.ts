@@ -1124,6 +1124,33 @@ export type Database = {
           },
         ]
       }
+      push_tokens: {
+        Row: {
+          created_at: string
+          id: string
+          last_seen_at: string
+          platform: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_seen_at?: string
+          platform: string
+          token: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_seen_at?: string
+          platform?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       purchases: {
         Row: {
           coin_amount: number | null
@@ -1133,8 +1160,11 @@ export type Database = {
           liqpay_order_id: string
           paid_at: string | null
           price_uah: number
+          provider: string
           ref_id: number
           status: string
+          store_environment: string | null
+          store_product_id: string | null
           user_id: string
         }
         Insert: {
@@ -1145,8 +1175,11 @@ export type Database = {
           liqpay_order_id: string
           paid_at?: string | null
           price_uah: number
+          provider?: string
           ref_id: number
           status?: string
+          store_environment?: string | null
+          store_product_id?: string | null
           user_id: string
         }
         Update: {
@@ -1157,8 +1190,11 @@ export type Database = {
           liqpay_order_id?: string
           paid_at?: string | null
           price_uah?: number
+          provider?: string
           ref_id?: number
           status?: string
+          store_environment?: string | null
+          store_product_id?: string | null
           user_id?: string
         }
         Relationships: [
@@ -2026,6 +2062,20 @@ export type Database = {
       }
       complete_purchase: {
         Args: { p_order_id: string }
+        Returns: string
+      }
+      complete_store_purchase: {
+        Args: {
+          p_coin_amount: number
+          p_environment: string
+          p_kind: string
+          p_price_uah: number
+          p_product_id: string
+          p_provider: string
+          p_ref_id: number
+          p_transaction_id: string
+          p_user_id: string
+        }
         Returns: string
       }
       dearmor: {

@@ -31,3 +31,6 @@ supabase/.temp
 apps/extension/manifest.json
 apps/extension/*.zip
 deploy/.deploy.local
+
+# saved third-party test pages: local fixtures only, never published
+/templates/

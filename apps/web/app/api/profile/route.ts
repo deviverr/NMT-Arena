@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { accountDeleteSchema, profileSettingsUpdateSchema } from "@nmt-arena/shared";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { getCookieUser } from "@/lib/auth/request";
+import { getCookieUser, getBearerToken, getRequestUser } from "@/lib/auth/request";
 import { getSiteOrigin } from "@/lib/env";
 import { isSameOriginRequest, jsonError, readJson, serverError, tooManyRequests } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
@@ -15,7 +15,7 @@ function sameOrigin(request: Request) {
 export async function PATCH(request: Request) {
   try {
     if (!sameOrigin(request)) return jsonError("Джерело запиту не дозволене", 403);
-    const { user } = await getCookieUser();
+    const user = await getRequestUser(request);
     if (!user) return jsonError("Потрібна авторизація", 401);
     const limit = rateLimit(`profile:update:${user.id}`, 15, 60);
     if (!limit.ok) return tooManyRequests(limit.retryAfterSeconds);
@@ -40,7 +40,7 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     if (!sameOrigin(request)) return jsonError("Джерело запиту не дозволене", 403);
-    const { supabase, user } = await getCookieUser();
+    const user = await getRequestUser(request);
     if (!user) return jsonError("Потрібна авторизація", 401);
     const limit = rateLimit(`profile:delete:${user.id}`, 3, 3600);
     if (!limit.ok) return tooManyRequests(limit.retryAfterSeconds);
@@ -57,7 +57,11 @@ export async function DELETE(request: Request) {
 
     const { error } = await service.auth.admin.deleteUser(user.id);
     if (error) throw error;
-    await supabase.auth.signOut().catch(() => undefined);
+    // The site also drops its cookie session; the app discards its tokens itself.
+    if (!getBearerToken(request)) {
+      const { supabase } = await getCookieUser();
+      await supabase.auth.signOut().catch(() => undefined);
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     return serverError("profile/delete", error);

@@ -178,7 +178,7 @@ export const attemptStartSchema = z.object({
   question_count: z.number().int().min(3).max(200).optional(),
   title: z.string().max(200).optional(),
   client_version: z.string().max(32).optional(),
-  browser: z.enum(["chrome", "firefox", "safari", "edge", "other"]).optional(),
+  browser: z.enum(["chrome", "firefox", "safari", "edge", "ios-app", "android-app", "other"]).optional(),
   fair_play: z.boolean().default(false)
 });
 

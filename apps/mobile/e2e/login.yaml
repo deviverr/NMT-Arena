@@ -1,0 +1,25 @@
+# Signs in with a local test account (see README "Run locally"). Env: EMAIL, PASSWORD, APP_ID.
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "НМТ Арена.*"
+    timeout: 90000
+- tapOn: "У мене вже є акаунт"
+- tapOn: "Пошта"
+- inputText: ${EMAIL}
+# iOS drops keystrokes in secure fields under automation: reveal the password first.
+- tapOn: "Показати пароль"
+- tapOn: "Пароль (мін. 8)"
+- inputText: ${PASSWORD}
+- hideKeyboard   # on iOS the return key already submits
+- tapOn:
+    text: "Увійти"
+    optional: true
+- tapOn:
+    text: "Not Now"
+    optional: true
+- extendedWaitUntil:
+    visible: "Ласкаво просимо.*|Привіт,.*"
+    timeout: 15000
+- takeScreenshot: ${OUT}/01-after-login

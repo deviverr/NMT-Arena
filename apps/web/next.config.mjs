@@ -36,7 +36,7 @@ function csp(frameAncestors) {
       "https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com",
       "https://googleads.g.doubleclick.net https://*.doubleclick.net https://www.google.com https://www.google.com.ua",
       "https://api.qrserver.com https://t.me https://*.telegram.org",
-      "https://pagead2.googlesyndication.com https://tpc.googlesyndication.com"
+      "https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://*.adtrafficquality.google"
     ]
       .filter(Boolean)
       .join(" "),

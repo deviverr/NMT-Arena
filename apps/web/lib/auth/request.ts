@@ -3,12 +3,10 @@ import { NextResponse } from "next/server";
 import { createServerSupabase, createServiceSupabase, type ServiceClient } from "@/lib/supabase/server";
 import { verifyTelegramAdmin } from "@/lib/auth/telegram";
 import { jsonError } from "@/lib/http";
+import { getBearerTokenFromHeader } from "@/lib/auth/bearer";
 
 export function getBearerToken(request: Request): string | null {
-  const header = request.headers.get("authorization");
-  if (!header) return null;
-  const match = header.match(/^Bearer\s+(\S+)$/i);
-  return match?.[1] ?? null;
+  return getBearerTokenFromHeader(request.headers.get("authorization"));
 }
 
 /** Validates a Supabase access token from `Authorization: Bearer …` with GoTrue. */
@@ -17,7 +15,7 @@ export async function getUserFromBearer(
   service: ServiceClient = createServiceSupabase()
 ): Promise<User | null> {
   const token = getBearerToken(request);
-  if (!token || token.length > 4096) return null;
+  if (!token) return null;
   const { data, error } = await service.auth.getUser(token);
   if (error || !data.user) return null;
   return data.user;
@@ -30,7 +28,7 @@ export async function getCookieUser() {
   return { supabase, user: error ? null : data.user };
 }
 
-/** Bearer token first (extension), then the cookie session (site). */
+/** Bearer token first (extension, mobile app), then the cookie session (site). */
 export async function getRequestUser(request: Request, service: ServiceClient = createServiceSupabase()) {
   if (getBearerToken(request)) return getUserFromBearer(request, service);
   const { user } = await getCookieUser();

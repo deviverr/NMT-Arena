@@ -6,3 +6,5 @@ export * from "./integrity";
 export * from "./schemas";
 export * from "./xp";
 export * from "./badge-progress";
+export * from "./store";
+export * from "./auth-errors";

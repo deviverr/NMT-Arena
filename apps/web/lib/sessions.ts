@@ -1,5 +1,6 @@
 import {
   INTEGRITY_MESSAGES_UA,
+  badges,
   calculateCoinBonus,
   calculateXP,
   dynamicMinSeconds,
@@ -20,6 +21,7 @@ import {
 import type { Json } from "@nmt-arena/supabase";
 import type { ServiceClient } from "@/lib/supabase/server";
 import { awardBadges } from "@/lib/badges";
+import { sendPush } from "@/lib/push";
 import { kyivDateString } from "@/lib/kyiv";
 import { composeXp, defaultMinSeconds, isStatisticalOutlier } from "@/lib/xp-rules";
 
@@ -108,6 +110,7 @@ async function rpcOrThrow<T>(promise: PromiseLike<{ data: T; error: unknown }>):
 async function notifySafe(service: ServiceClient, userId: string, type: string, title: string, body: string, link: string) {
   const { error } = await service.from("notifications").insert({ user_id: userId, type, title, body, link });
   if (error) console.error("[sessions] notification failed", error.message);
+  else await sendPush(service, userId, { title, body, link });
 }
 
 type ProfileRow = {
@@ -505,7 +508,11 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
       "Виявлено ознаки використання ШІ під час тесту. Діють тимчасові обмеження — деталі у профілі.", "/profile/me");
   }
   if (badgesEarned.length > 0) {
-    await notifySafe(service, userId, "badge", "Новий бейдж!", `Отримано: ${badgesEarned.join(", ")}`, "/badges");
+    const names = badgesEarned.map((slug) => {
+      const badge = badges.find((b) => b.slug === slug);
+      return badge ? `${badge.emoji} ${badge.nameUa}` : slug;
+    });
+    await notifySafe(service, userId, "badge", badgesEarned.length > 1 ? "Нові бейджі!" : "Новий бейдж!", `Отримано: ${names.join(", ")}`, "/badges");
   }
   if (dailyChallenge.won) {
     await notifySafe(service, userId, "daily_challenge", "Щоденний виклик виконано",

@@ -30,6 +30,18 @@
       "esbuild": "0.25.0",
       "postcss": "8.5.15",
       "vite@<6.4.2": "6.4.2"
+    },
+    "packageExtensions": {
+      "lucide-react": {
+        "peerDependencies": {
+          "@types/react": "*"
+        },
+        "peerDependenciesMeta": {
+          "@types/react": {
+            "optional": true
+          }
+        }
+      }
     }
   }
 }

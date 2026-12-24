@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { getCookieUser } from "@/lib/auth/request";
+import { getRequestUser } from "@/lib/auth/request";
 import { jsonError, serverError, tooManyRequests } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 /** GDPR-style export of the caller's own data (integrity internals excluded). */
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const { user } = await getCookieUser();
+    const user = await getRequestUser(request);
     if (!user) return jsonError("Потрібна авторизація", 401);
     const limit = rateLimit(`profile:export:${user.id}`, 5, 3600);
     if (!limit.ok) return tooManyRequests(limit.retryAfterSeconds);

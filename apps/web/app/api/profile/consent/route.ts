@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { TERMS_VERSION, consentSchema, mayBeUnderConsentAge } from "@nmt-arena/shared";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { getCookieUser } from "@/lib/auth/request";
+import { getRequestUser } from "@/lib/auth/request";
 import { getSiteOrigin } from "@/lib/env";
 import { isSameOriginRequest, jsonError, readJson, serverError, tooManyRequests } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     if (!isSameOriginRequest(request, [getSiteOrigin(), new URL(request.url).origin])) {
       return jsonError("Джерело запиту не дозволене", 403);
     }
-    const { user } = await getCookieUser();
+    const user = await getRequestUser(request);
     if (!user) return jsonError("Потрібна авторизація", 401);
     const limit = rateLimit(`profile:consent:${user.id}`, 10, 600);
     if (!limit.ok) return tooManyRequests(limit.retryAfterSeconds);

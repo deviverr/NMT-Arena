@@ -16,5 +16,6 @@
 deploy
 backups
 apps/extension
+apps/mobile
 **/.DS_Store
 *.png

@@ -1,0 +1,23 @@
+{
+  "name": "@nmt-arena/zno-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "zno.osvita.ua test-page parsing, result detection and fair-play signals, shared by the browser extension and the mobile app trainer (DOM only, no platform APIs).",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@nmt-arena/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./xhr-tap": "./src/xhrTap.ts"
+  }
+}

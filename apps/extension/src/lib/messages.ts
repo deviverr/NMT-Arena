@@ -1,8 +1,9 @@
-import type { ExtensionSession, IntegritySignals, MeResponse, SessionResult } from "@nmt-arena/shared";
+import type { ExtensionSession, MeResponse, SessionResult } from "@nmt-arena/shared";
 import type { ExtensionDashboard } from "./dashboard";
 
 /** Signals the content script can observe (fair-play tab signals are added by the background). */
-export type ContentSignals = Omit<IntegritySignals, "fair_play" | "ai_tabs_open" | "ai_tab_switches" | "ai_tab_ms">;
+export type { ContentSignals } from "@nmt-arena/zno-tracker";
+import type { ContentSignals } from "@nmt-arena/zno-tracker";
 
 export type LastResult = {
   at: number;
