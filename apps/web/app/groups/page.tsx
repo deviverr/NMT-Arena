@@ -43,7 +43,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       {!auth.user ? (
         <div className="arena-card">
           <p className="text-muted">Увійди, щоб створювати групи та приєднуватися до них.</p>
-          <Link className="arena-button mt-4" href="/login">Увійти</Link>
+          <Link className="arena-button mt-4" href={`/login?next=${encodeURIComponent(params.code ? `/groups?code=${encodeURIComponent(params.code)}` : "/groups")}`}>Увійти</Link>
         </div>
       ) : (
         <>
@@ -59,8 +59,9 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
             </section>
           )}
           <section className="grid gap-4 md:grid-cols-2">
+            {params.code ? <JoinGroupForm initialCode={params.code} /> : null}
             <CreateGroupForm />
-            <JoinGroupForm initialCode={params.code ?? ""} />
+            {params.code ? null : <JoinGroupForm initialCode="" />}
           </section>
         </>
       )}

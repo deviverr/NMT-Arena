@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   if (!opponent || opponent.is_banned || opponent.shadow_banned) return NextResponse.json({ error: "Гравця не знайдено" }, { status: 404 });
   if (opponent.id === auth.user.id) return NextResponse.json({ error: "Не можна викликати самого себе" }, { status: 400 });
 
-  const { data: subject } = await service.from("subjects").select("id").eq("slug", body.data.subject_slug).single();
+  const { data: subject } = await service.from("subjects").select("id, name_ua").eq("slug", body.data.subject_slug).single();
   if (!subject) return NextResponse.json({ error: "Предмет не знайдено" }, { status: 400 });
 
   // One open duel per pair and subject; cap open outgoing challenges.
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   if (error) return NextResponse.json({ error: "Не вдалося створити дуель" }, { status: 400 });
 
   const { data: me } = await service.from("profiles").select("username").eq("id", auth.user.id).single();
-  await notify({ userId: opponent.id, type: "duel", title: "Виклик на дуель", body: `@${me?.username ?? "хтось"} викликає вас на дуель (${body.data.subject_slug})`, link: "/duels" });
+  await notify({ userId: opponent.id, type: "duel", title: "Виклик на дуель", body: `@${me?.username ?? "хтось"} викликає вас на дуель (${subject.name_ua})`, link: "/duels" });
 
   void capture(AnalyticsEvent.duelCreated, { distinctId: auth.user.id, properties: { subject: body.data.subject_slug } });
   return NextResponse.json({ ok: true });

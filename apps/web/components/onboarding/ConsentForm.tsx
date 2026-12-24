@@ -93,7 +93,7 @@ export function ConsentForm({ next = "/install", chooseUsername = false }: { nex
       {needsParent && (
         <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950">
           <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
-            Тобі ще немає {PARENTAL_CONSENT_AGE} років, тому потрібна згода одного з батьків або опікуна. Покажи їм Умови та Політику конфіденційності.
+            Якщо тобі ще немає або цього року виповнюється {PARENTAL_CONSENT_AGE} років, потрібна згода одного з батьків або опікуна. Покажи їм Умови та Політику конфіденційності.
           </p>
           <label className="mt-3 flex items-start gap-3">
             <input type="checkbox" className="mt-1 size-5 shrink-0 accent-arena-500" checked={parental} onChange={(e) => setParental(e.target.checked)} required />

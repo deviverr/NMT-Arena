@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Backpack, Check, Clock, Coins, Lock, LogIn, ShoppingBag, Sparkles, Star } from "lucide-react";
@@ -46,6 +46,8 @@ export function ShopStore({ cosmetics, packs, owned, loadout, authed, balance: i
   const [ownedSet, setOwnedSet] = useState(() => new Set(owned));
   const [equipped, setEquipped] = useState<Loadout | null>(loadout);
   const [balance, setBalance] = useState(initialBalance);
+  // Coins earned on this page (promo spot, promo code) arrive with router.refresh().
+  useEffect(() => setBalance(initialBalance), [initialBalance]);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmItem, setConfirmItem] = useState<Cosmetic | null>(null);

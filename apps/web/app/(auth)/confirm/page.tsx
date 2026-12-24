@@ -26,7 +26,7 @@ export default function ConfirmPage() {
       window.location.replace("/login?error=session");
       return;
     }
-    const next = hash.get("type") === "recovery" ? "/reset" : safeNextPath(query.get("next"));
+    const next = hash.get("type") === "recovery" ? "/reset" : query.get("next") ? safeNextPath(query.get("next")) : null;
     void (async () => {
       const supabase = createBrowserSupabase();
       const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
@@ -36,7 +36,7 @@ export default function ConfirmPage() {
       }
       // Drop tokens from history before navigating.
       window.history.replaceState(null, "", window.location.pathname);
-      window.location.replace(`/callback?next=${encodeURIComponent(next)}`);
+      window.location.replace(next ? `/callback?next=${encodeURIComponent(next)}` : "/callback");
     })();
   }, []);
 

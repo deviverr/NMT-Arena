@@ -84,11 +84,11 @@ html[data-auth="1"] .guest-only {
   }
 
   .arena-button {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-arena-500 px-6 py-3 font-semibold text-white transition hover:bg-arena-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-arena-500 px-6 py-3 font-semibold text-white transition hover:bg-arena-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .arena-button-secondary {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-line-strong bg-card px-6 py-3 font-semibold text-accent-soft-fg transition hover:bg-accent-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:bg-inset;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-line-strong bg-card px-6 py-3 font-semibold text-accent-soft-fg transition hover:bg-accent-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arena-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50 dark:bg-inset;
   }
 
   .arena-chip {
