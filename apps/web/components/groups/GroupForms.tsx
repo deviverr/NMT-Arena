@@ -110,6 +110,7 @@ export function JoinGroupForm({ initialCode = "" }: { initialCode?: string }) {
   return (
     <form onSubmit={submit} className="arena-card space-y-3">
       <h2 className="text-2xl font-black">Приєднатися за кодом</h2>
+      <p className="text-sm text-muted">Учасники однієї групи бачать школу, заклад вступу й місто одне одного.</p>
       <input
         className="min-h-11 w-full rounded-2xl border border-line-strong bg-card px-4 uppercase"
         placeholder="Код запрошення"

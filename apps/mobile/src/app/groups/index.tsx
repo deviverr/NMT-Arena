@@ -80,6 +80,7 @@ export default function GroupsScreen() {
             {mode === "join" ? (
               <>
                 <Input value={code} onChangeText={setCode} placeholder="Код запрошення" autoCapitalize="characters" autoCorrect={false} maxLength={16} />
+                <Text variant="small">Учасники однієї групи бачать школу, заклад вступу й місто одне одного.</Text>
                 <Button title="Приєднатися" busy={busy} disabled={code.trim().length < 4} onPress={() => void join()} />
               </>
             ) : (

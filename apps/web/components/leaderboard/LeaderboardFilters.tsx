@@ -17,16 +17,14 @@ export function LeaderboardFilters({ selectedSubject }: { selectedSubject?: stri
           </Link>
         ))}
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <select className="arena-input" aria-label="Обрати масштаб">
           <option>Країна</option>
           <option>Регіон</option>
-          <option>Місто</option>
         </select>
         <select className="arena-input" aria-label="Обрати регіон">
           {ukrainianRegions.map((region) => <option key={region}>{region}</option>)}
         </select>
-        <input className="arena-input" placeholder="Пошук міста" aria-label="Пошук міста" />
       </div>
     </div>
   );
