@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { ukrainianRegions } from "@nmt-arena/shared";
-import { Avatar, Button, Card, Input, Loading, Notice, Row, Screen, Select } from "@/components/ui";
+import { Avatar, Button, Card, Input, Loading, Notice, Row, Screen, Select, Text } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { goBack } from "@/lib/links";
@@ -106,6 +106,7 @@ export default function EditProfileScreen() {
         </Card>
         <Input label="Про себе" value={values.bio} onChangeText={set("bio")} multiline maxLength={240} />
         <Select label="Регіон" value={values.region} onChange={set("region")} placeholder="— не вказано —" options={ukrainianRegions.map((r) => ({ value: r, label: r }))} />
+        <Text variant="muted">Школу, заклад вступу й місто бачать лише учасники твоїх груп.</Text>
         {FIELDS.map((f) => <Input key={f.key} label={f.label} value={values[f.key]} onChangeText={set(f.key)} maxLength={f.max} autoCapitalize={f.key.includes("_") ? "none" : "sentences"} />)}
         {error ? <Notice message={error} tone="danger" /> : null}
         <Button title="Зберегти" busy={busy === "save"} onPress={() => void save()} />

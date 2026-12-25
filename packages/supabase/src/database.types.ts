@@ -1989,6 +1989,15 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_places: {
+        Row: {
+          city: string | null
+          college: string | null
+          id: string | null
+          school: string | null
+        }
+        Relationships: []
+      }
       leaderboard_period: {
         Row: {
           avatar_url: string | null

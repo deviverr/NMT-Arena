@@ -141,6 +141,7 @@ export function ProfileEditForm({ initial, username }: { initial: ProfileEditIni
         </select>
       </label>
 
+      <p className="text-sm text-muted">Школу, заклад вступу й місто бачать лише учасники твоїх груп.</p>
       {fields.map((f) => (
         <label key={f.name} className="block space-y-1">
           <span className="text-sm font-bold">{f.label}</span>

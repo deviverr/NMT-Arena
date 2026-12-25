@@ -228,9 +228,8 @@ export const meResponseSchema = z.object({
 export const leaderboardQuerySchema = z.object({
   subject: subjectSlugSchema.optional(),
   period: z.enum(["all", "month", "week", "today"]).default("all"),
-  scope: z.enum(["country", "region", "city"]).default("country"),
+  scope: z.enum(["country", "region"]).default("country"),
   region: z.string().optional(),
-  city: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50)
 });
 
@@ -243,8 +242,6 @@ export const leaderboardRowSchema = z.object({
   current_rank: z.string(),
   current_streak: z.number(),
   tests_completed: z.number(),
-  school: z.string().nullable(),
-  city: z.string().nullable(),
   region: z.string().nullable(),
   global_rank: z.number(),
   name_color_css: z.string().nullable().optional(),

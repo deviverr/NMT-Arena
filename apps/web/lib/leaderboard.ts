@@ -3,6 +3,9 @@ import type { createServerSupabase } from "@/lib/supabase/server";
 
 type Client = ReturnType<typeof createServerSupabase>;
 
+export const leaderboardColumns =
+  "id, username, display_name, avatar_url, total_xp, current_rank, current_streak, region, country, tests_completed, is_supporter, has_sanction, global_rank";
+
 /** Leaderboard view row (all columns nullable in generated types). */
 export type GlobalViewRow = {
   id: string | null;
@@ -13,8 +16,6 @@ export type GlobalViewRow = {
   current_rank: string | null;
   current_streak: number | null;
   tests_completed: number | null;
-  school: string | null;
-  city: string | null;
   region: string | null;
   global_rank: number | null;
   is_supporter?: boolean | null;
@@ -32,8 +33,6 @@ export function normalizeLeaderboardRow(row: GlobalViewRow, index: number): Lead
     current_rank: row.current_rank ?? "",
     current_streak: Number(row.current_streak ?? 0),
     tests_completed: Number(row.tests_completed ?? 0),
-    school: row.school,
-    city: row.city,
     region: row.region,
     global_rank: Number(row.global_rank ?? index + 1),
     is_supporter: Boolean(row.is_supporter),

@@ -33,8 +33,8 @@ async function loadProfile(username: string, myId: string | null) {
       : Promise.resolve({ data: null }),
     // Own profile: badge progress needs private counters, which the dashboard API computes.
     own ? api<{ badges: { slug: string; earned_at: string | null; progress?: { current: number; goal: number; percent: number } }[] }>("/api/extension/dashboard").catch(() => null) : Promise.resolve(null),
-    // The database refuses these two to guests, and a refused column fails the whole query.
-    myId ? supabase.from("profiles").select("school, city").eq("id", profile.id).maybeSingle() : Promise.resolve({ data: null })
+    // Only for the owner and members of the same group; everybody else gets no row.
+    myId ? supabase.from("profile_places").select("school, city").eq("id", profile.id).maybeSingle() : Promise.resolve({ data: null })
   ]);
   const ids = [loadout.data?.name_color_id, loadout.data?.avatar_frame_id, loadout.data?.flair_id].filter((id): id is number => typeof id === "number");
   const worn = ids.length ? (await supabase.from("cosmetics").select("id, type, css_value").in("id", ids)).data ?? [] : [];

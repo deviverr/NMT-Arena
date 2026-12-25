@@ -54,9 +54,9 @@ export default async function PublicProfilePage({
   if (!profile) notFound();
   const { data: auth } = await supabase.auth.getUser();
   const isOwnProfile = auth.user?.id === profile.id;
-  // The database refuses these two to guests, and a refused column fails the whole query.
+  // Only for the owner and members of the same group; everybody else gets no row.
   const { data: place } = auth.user
-    ? await supabase.from("profiles").select("school, city").eq("id", profile.id).maybeSingle()
+    ? await supabase.from("profile_places").select("school, city").eq("id", profile.id).maybeSingle()
     : { data: null };
   const { data: pairRows } = auth.user && !isOwnProfile
     ? await supabase

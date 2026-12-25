@@ -368,28 +368,35 @@ select pg_temp.chk('see own shadow ban flag', 'authenticated', '00000000-0000-40
 update profiles set shadow_banned = false where id = '00000000-0000-4000-a000-00000000000a';
 
 -- ---------------------------------------------------------------------------
--- School, college, city and region: signed-in users only (202612250001)
+-- School, college, city: the owner and members of the same group. Region: signed-in users
+-- (202612250001, 202612250002). Alice looks, bob has the values.
 -- ---------------------------------------------------------------------------
-update profiles set school = 'SECCHKPLACE school', college = 'SECCHKPLACE college', city = 'SECCHKPLACE city', region = 'SECCHKPLACE region', is_banned = false
-where id in ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b');
-select pg_temp.chk('read profiles.' || col, 'anon', null, format('select %I from profiles', col), 'denied')
-from (values ('school'), ('college'), ('city'), ('region')) as v(col);
-select pg_temp.chk('filter profiles by ' || col, 'anon', null, format($$select id from profiles where %I like 'SECCHKPLACE%%'$$, col), 'denied')
-from (values ('school'), ('college'), ('city'), ('region')) as v(col);
-select pg_temp.chk('read school and city in another profile', 'authenticated', '00000000-0000-4000-a000-00000000000a',
-  $$select 1 from profiles where id = '00000000-0000-4000-a000-00000000000b' and school = 'SECCHKPLACE school' and college = 'SECCHKPLACE college' and city = 'SECCHKPLACE city' and region = 'SECCHKPLACE region'$$, 'rows');
-select pg_temp.chk('leaderboard shows no school, city or region', 'anon', null,
-  $$select 1 from leaderboard_global where school is not null or city is not null or region is not null$$, 'no_rows');
-select pg_temp.chk('leaderboard filter by city or region finds nothing', 'anon', null,
-  $$select 1 from leaderboard_global where city ilike '%SECCHKPLACE%' or region ilike '%SECCHKPLACE%'$$, 'no_rows');
-select pg_temp.chk('leaderboard still lists the pupils', 'anon', null,
-  $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'rows');
-select pg_temp.chk('leaderboard shows school and city', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
-  $$select 1 from leaderboard_global where username = 'secchk_bob' and school = 'SECCHKPLACE school' and city ilike '%SECCHKPLACE%' and region = 'SECCHKPLACE region'$$, 'rows')
-from (values ('authenticated'), ('service_role')) as roles(r);
+delete from group_members where user_id = '00000000-0000-4000-a000-00000000000a';
+update profiles set is_banned = false, school = 'SECCHKPLACE school', college = 'SECCHKPLACE college', city = 'SECCHKPLACE city', region = 'SECCHKREGION'
+where id = '00000000-0000-4000-a000-00000000000b';
+select pg_temp.chk('read profiles.' || col, r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000b'::uuid end, format('select %I from profiles', col), 'denied')
+from (values ('school'), ('college'), ('city')) as v(col) cross join (values ('anon'), ('authenticated')) as roles(r);
+select pg_temp.chk('filter or sort profiles by ' || col, r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  format($$select id from profiles where %1$I like 'SECCHKPLACE%%' order by %1$I$$, col), 'denied')
+from (values ('school'), ('college'), ('city')) as v(col) cross join (values ('anon'), ('authenticated')) as roles(r);
+select pg_temp.chk('read profiles.region', 'anon', null, 'select region from profiles', 'denied');
+select pg_temp.chk('read region of another profile', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select 1 from profiles where region = 'SECCHKREGION'$$, 'rows');
+select pg_temp.chk('read profile_places', 'anon', null, 'select id from profile_places', 'denied');
+select pg_temp.chk('write profile_places', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$update profile_places set city = 'x'$$, 'denied', array['42501', '55000']);
+select pg_temp.chk('leaderboard shows no school or city', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  $$select 1 from leaderboard_global where school is not null or city is not null$$, 'no_rows')
+from (values ('anon'), ('authenticated')) as roles(r);
+select pg_temp.chk('leaderboard shows the region', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select 1 from leaderboard_global where username = 'secchk_bob' and region = 'SECCHKREGION'$$, 'rows');
+select pg_temp.chk('leaderboard hides the region', 'anon', null, $$select 1 from leaderboard_global where region is not null$$, 'no_rows');
+select pg_temp.chk('leaderboard still lists the pupils', 'anon', null, $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'rows');
 
--- Every table and view a role can read, with every column it can read: where does the marker show up?
-create function pg_temp.places(p_role text) returns text language plpgsql as $$
+select pg_temp.assert('profile_places keeps the filters of a request away from hidden rows',
+  (select pg_get_viewdef(oid) ilike '%as materialized%' and 'security_barrier=true' = any(reloptions) from pg_class where oid = 'public.profile_places'::regclass));
+
+-- Every table and view alice or a guest can read, with every column: where does a marker show up?
+create function pg_temp.places(p_role text, p_marker text) returns text language plpgsql as $$
 declare
   rel record;
   hit boolean;
@@ -405,7 +412,7 @@ begin
     execute format('set local role %I', p_role);
     perform set_config('request.jwt.claims', json_build_object('role', p_role, 'sub',
       case when p_role = 'authenticated' then '00000000-0000-4000-a000-00000000000a' end)::text, true);
-    execute format('select exists (select 1 from (select %s from public.%I) q where q::text like ''%%SECCHKPLACE%%'')', rel.cols, rel.relname) into hit;
+    execute format('select exists (select 1 from (select %s from public.%I) q where q::text like %L)', rel.cols, rel.relname, '%' || p_marker || '%') into hit;
     reset role;
     if hit then hits := hits || rel.relname::text; end if;
   end loop;
@@ -413,8 +420,53 @@ begin
   return array_to_string(hits, ',');
 end;
 $$;
-select pg_temp.assert('no table or view shows a guest a school or city', pg_temp.places('anon') = '', pg_temp.places('anon'));
-select pg_temp.assert('signed-in users see them where they did', pg_temp.places('authenticated') = 'leaderboard_global,profiles', pg_temp.places('authenticated'));
+select pg_temp.assert('no table or view shows a guest any of them', pg_temp.places('anon', 'SECCHKPLACE') || pg_temp.places('anon', 'SECCHKREGION') = '');
+select pg_temp.assert('no table or view shows a stranger the school or city', pg_temp.places('authenticated', 'SECCHKPLACE') = '', pg_temp.places('authenticated', 'SECCHKPLACE'));
+select pg_temp.assert('signed-in users see the region where they did', pg_temp.places('authenticated', 'SECCHKREGION') = 'leaderboard_global,profiles', pg_temp.places('authenticated', 'SECCHKREGION'));
+
+-- Who sees whom. Group 1: owner, member, blocked; a pending request and a former member. Group 2: other.
+insert into auth.users (id, email, aud, role, raw_user_meta_data, created_at, updated_at)
+select ('00000000-0000-4000-a000-0000000000e' || n)::uuid, name || '@example.test', 'authenticated', 'authenticated',
+  jsonb_build_object('username', 'secchk_' || name, 'school', 'school of ' || name), now(), now()
+from (values (1, 'owner'), (2, 'member'), (3, 'blocked'), (4, 'pending'), (5, 'former'), (6, 'other')) as v(n, name);
+insert into groups (id, name, owner_id, privacy, join_mode, invite_code) values
+  ('00000000-0000-4000-c000-0000000000e1', 'secchk e1', '00000000-0000-4000-a000-0000000000e1', 'public', 'approval', 'SECCHKE1'),
+  ('00000000-0000-4000-c000-0000000000e2', 'secchk e2', '00000000-0000-4000-a000-0000000000e6', 'public', 'invite_code', 'SECCHKE2');
+insert into group_members (group_id, user_id, role) values
+  ('00000000-0000-4000-c000-0000000000e1', '00000000-0000-4000-a000-0000000000e1', 'owner'),
+  ('00000000-0000-4000-c000-0000000000e1', '00000000-0000-4000-a000-0000000000e2', 'member'),
+  ('00000000-0000-4000-c000-0000000000e1', '00000000-0000-4000-a000-0000000000e3', 'member'),
+  ('00000000-0000-4000-c000-0000000000e1', '00000000-0000-4000-a000-0000000000e5', 'member'),
+  ('00000000-0000-4000-c000-0000000000e2', '00000000-0000-4000-a000-0000000000e6', 'owner');
+update profiles set is_banned = true where id = '00000000-0000-4000-a000-0000000000e3';
+select pg_temp.chk('ask to join a group', 'authenticated', '00000000-0000-4000-a000-0000000000e4',
+  $$select 1 where public.join_group_by_code('SECCHKE1')->>'status' = 'pending'$$, 'rows');
+create function pg_temp.sees(p_name text) returns text language plpgsql as $$
+declare
+  seen text;
+  uid uuid := (select id from profiles where username = 'secchk_' || p_name);
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  select string_agg(replace(school, 'school of ', ''), ',' order by school) into seen from profile_places;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  return seen;
+end;
+$$;
+select pg_temp.assert('before leaving, a member sees the group', pg_temp.sees('former') = 'blocked,former,member,owner', pg_temp.sees('former'));
+select pg_temp.chk('leave the group', 'authenticated', '00000000-0000-4000-a000-0000000000e5',
+  $$delete from group_members where user_id = '00000000-0000-4000-a000-0000000000e5'$$, 'rows');
+select pg_temp.assert('who sees whom: ' || name, pg_temp.sees(name) = expected, pg_temp.sees(name))
+from (values ('owner', 'blocked,member,owner'), ('member', 'blocked,member,owner'), ('blocked', 'blocked'),
+  ('pending', 'pending'), ('former', 'former'), ('other', 'other')) as v(name, expected);
+select pg_temp.chk('filter by the school of a stranger', 'authenticated', '00000000-0000-4000-a000-0000000000e6',
+  $$select id from profile_places where school = 'school of owner'$$, 'no_rows');
+select pg_temp.chk('own school from get_my_profile', 'authenticated', '00000000-0000-4000-a000-0000000000e6',
+  $$select 1 from public.get_my_profile() where school = 'school of other'$$, 'rows');
+select pg_temp.chk('change own school', 'authenticated', '00000000-0000-4000-a000-0000000000e6',
+  $$update profiles set school = 'school of other!' where id = '00000000-0000-4000-a000-0000000000e6'$$, 'rows');
+select pg_temp.chk('service_role reads the table', 'service_role', null, $$select school, college, city from profiles where school = 'school of owner'$$, 'rows');
 select pg_temp.assert('guests can call only harmless functions',
   coalesce((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
             where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')

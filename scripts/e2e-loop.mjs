@@ -134,7 +134,7 @@ try {
     check(`${path.replace(alice.username, "<user>")} shows the student`, shows(page, await page.text(), alice.username), page.status);
   }
 
-  // ---- school, city and region are for signed-in users only ------------------------------------------
+  // ---- school, college, city: same group only; region: signed-in users --------------------------------
   const place = { school: `School-${run}`, college: `College-${run}`, city: `City-${run}`, region: `Region-${run}` };
   await db(`profiles?id=eq.${alice.id}`, { method: "PATCH", body: place });
   const leaks = (text) => Object.values(place).some((value) => text.includes(value));
@@ -153,23 +153,71 @@ try {
   check("guest finds nobody by region", byRegion.status === 200 && (await byRegion.text()) === "[]", byRegion.status);
   for (const path of [
     "/", "/leaderboard", "/leaderboard/math", `/profile/${alice.username}`, "/groups", "/friends", "/duels", "/stats", "/sitemap.xml",
-    "/api/leaderboard?limit=100", `/api/leaderboard?scope=city&city=${place.city}`, `/api/leaderboard?scope=region&region=${place.region}`, "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
+    "/api/leaderboard?limit=100", `/api/leaderboard?scope=region&region=${place.region}`, "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
   ]) {
     const page = await fetch(`${SITE}${path}`);
     const text = (await page.text()) + (await (await fetch(`${SITE}${path}`, { headers: { rsc: "1" } })).text());
-    // The city itself is in the address of the filtered request, never in the answer.
-    check(`guest sees no school or city on ${path.replace(alice.username, "<user>").replace(place.city, "<city>").replace(place.region, "<region>")}`, page.status < 500 && !leaks(text), page.status);
+    check(`guest sees no school or city on ${path.replace(alice.username, "<user>").replace(place.region, "<region>")}`, page.status < 500 && !leaks(text), page.status);
   }
-  const userDb = (path) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: { apikey: ANON_KEY, authorization: `Bearer ${mallory.token}` } });
-  const seen = await (await userDb(`profiles?select=school,college,city,region&id=eq.${alice.id}`)).json();
-  check("signed-in user reads school and city as before", JSON.stringify(seen) === JSON.stringify([place]), seen);
-  const userBoard = await api(`/api/leaderboard?scope=city&city=${place.city}`, { token: mallory.token });
-  check("signed-in user filters the leaderboard by city as before", userBoard.body.rows?.length === 1 && userBoard.body.rows[0].school === place.school, userBoard);
-  for (const path of [`/profile/${alice.username}`, "/leaderboard"]) {
-    const page = await fetch(`${SITE}${path}`, { headers: { authorization: `Bearer ${mallory.token}` } });
-    const text = await page.text();
-    check(`signed-in user still sees the school on ${path.replace(alice.username, "<user>")}`, shows(page, text, place.school), page.status);
-  }
+  const { region, ...hidden } = place;
+  const as = (user, path) => http(`${SUPABASE_URL}/rest/v1/${path}`, { token: user.token, headers: { apikey: ANON_KEY } });
+  const leaksHidden = (value) => Object.values(hidden).some((v) => JSON.stringify(value).includes(v));
+  const page = async (user, path, headers = {}) => {
+    const response = await fetch(`${SITE}${path}`, { headers: { authorization: `Bearer ${user.token}`, ...headers } });
+    return { response, text: await response.text() };
+  };
+  /** Everything a signed-in user can ask for about alice, except the address of the request itself. */
+  const collects = async (user) => {
+    const found = [];
+    for (const column of Object.keys(hidden)) {
+      for (const path of [`profiles?select=${column}`, `profiles?select=id&${column}=eq.${place[column]}`, `profiles?select=id&order=${column}`, `test_sessions?select=id,profiles(${column})`, `group_members?select=user_id,profiles(${column})`]) {
+        if ((await as(user, path)).status !== 403) found.push(path);
+      }
+      const filtered = await as(user, `profile_places?select=id&${column}=eq.${place[column]}`);
+      if (JSON.stringify(filtered.body) !== "[]") found.push(`profile_places by ${column}`);
+      if (JSON.stringify((await as(user, `leaderboard_global?select=id&${column === "college" ? "school" : column}=eq.${place[column]}`)).body) !== "[]") found.push(`leaderboard by ${column}`);
+    }
+    for (const path of ["profile_places?select=*", "leaderboard_global?select=*&limit=1000", "rpc/get_my_profile"]) if (leaksHidden((await as(user, path)).body)) found.push(path);
+    for (const path of [`/profile/${alice.username}`, "/leaderboard", "/leaderboard/math", "/groups", `/groups/${groupId}`, "/friends", "/duels", "/stats", "/api/leaderboard?limit=100", "/api/me", "/api/extension/dashboard", "/api/profile/export"]) {
+      for (const headers of [{}, { rsc: "1" }]) {
+        const { response, text } = await page(user, path, headers);
+        const opened = response.status === 200 && !text.includes("NEXT_HTTP_ERROR_FALLBACK");
+        if (!opened && !(path === "/api/profile/export" && response.status === 429)) found.push(`${path} did not open: ${response.status}`);
+        if (leaksHidden(text)) found.push(path);
+      }
+    }
+    return found;
+  };
+  const group = await api("/api/groups", { method: "POST", token: alice.token, body: { name: `E2E ${run}`, group_type: "school_class", privacy: "public", join_mode: "approval" } });
+  const groupId = group.body.id;
+  check("student creates a group", group.status === 200 && Boolean(groupId && group.body.invite_code), group);
+  const own = await as(alice, "profile_places?select=school,college,city");
+  check("own school and city are there", JSON.stringify(own.body) === JSON.stringify([hidden]), own);
+  const mine = await page(alice, `/profile/${alice.username}`);
+  check("own profile page shows them", shows(mine.response, mine.text, place.school) && mine.text.includes(place.city), mine.response.status);
+  const exported = await page(alice, "/api/profile/export");
+  check("own export has them", exported.response.status === 200 && Object.values(place).every((v) => exported.text.includes(v)), exported.response.status);
+  const edited = await api("/api/profile", { method: "PATCH", token: alice.token, headers: { origin: SITE }, body: { college: place.college } });
+  check("own profile can be edited", edited.status === 200, edited);
+  const seen = await as(mallory, `profiles?select=region&id=eq.${alice.id}`);
+  check("signed-in user reads the region", seen.body?.[0]?.region === region, seen);
+  const byRegionUser = await api(`/api/leaderboard?scope=region&region=${region}`, { token: mallory.token });
+  check("signed-in user filters the leaderboard by region", byRegionUser.body.rows?.length === 1, byRegionUser);
+
+  const stranger = await collects(mallory);
+  check("a stranger gets no school, college or city anywhere", stranger.length === 0, stranger);
+  const asked = await api("/api/groups/join", { method: "POST", token: mallory.token, body: { invite_code: group.body.invite_code } });
+  const waiting = await collects(mallory);
+  check("nor does a pupil whose join request is pending", asked.body.pending === true && waiting.length === 0, { asked, waiting });
+  const request = (await as(alice, `group_join_requests?select=id&group_id=eq.${groupId}`)).body[0];
+  const accepted = await api("/api/groups/requests", { method: "PATCH", token: alice.token, body: { request_id: request?.id, action: "accept" } });
+  const mate = await as(mallory, `profile_places?select=school,college,city&id=eq.${alice.id}`);
+  check("a member of the same group does", accepted.status === 200 && JSON.stringify(mate.body) === JSON.stringify([hidden]), { accepted, mate });
+  const matePage = await page(mallory, `/profile/${alice.username}`);
+  check("also on the profile page", shows(matePage.response, matePage.text, place.school) && matePage.text.includes(place.city), matePage.response.status);
+  await api(`/api/groups/${groupId}/leave`, { method: "POST", token: mallory.token });
+  const former = await collects(mallory);
+  check("a former member no longer does", former.length === 0, former);
 
   // ---- anti-cheat --------------------------------------------------------------------------
   const resent = await submit(alice, first.body.attempt_id, { score: QUESTIONS });

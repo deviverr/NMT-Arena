@@ -80,6 +80,7 @@ export default function GroupsScreen() {
             {mode === "join" ? (
               <>
                 <Input value={code} onChangeText={setCode} placeholder="Код запрошення" autoCapitalize="characters" autoCorrect={false} maxLength={16} />
+                <Text variant="small">Учасники однієї групи бачать школу, заклад вступу й місто одне одного.</Text>
                 <Button title="Приєднатися" busy={busy} disabled={code.trim().length < 4} onPress={() => void join()} />
               </>
             ) : (
@@ -88,6 +89,7 @@ export default function GroupsScreen() {
                 <Select label="Тип" value={type} onChange={(value) => { setType(value); setPrivacy(defaultGroupPrivacy(value)); }} options={Object.entries(GROUP_TYPES).map(([value, label]) => ({ value, label }))} />
                 <Select label="Видимість" value={privacy} onChange={setPrivacy} options={[{ value: "public", label: "Публічна" }, { value: "private", label: "Приватна" }]} />
                 <Select label="Вступ" value={joinMode} onChange={setJoinMode} options={[{ value: "invite_code", label: "За кодом одразу" }, { value: "approval", label: "Через підтвердження" }]} />
+                <Text variant="small">Учасники однієї групи бачать школу, заклад вступу й місто одне одного.</Text>
                 <Button title="Створити" busy={busy} disabled={name.trim().length < 2} onPress={() => void create()} />
               </>
             )}
