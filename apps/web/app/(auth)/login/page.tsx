@@ -5,7 +5,7 @@ import { useEmailEnabled } from "@/components/auth/useEmailEnabled";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Chrome, Eye, EyeOff, MessageCircle } from "lucide-react";
-import { ukrainianRegions, validatePassword, checkPassword, passwordRequirementLabels } from "@nmt-arena/shared";
+import { validatePassword, checkPassword, passwordRequirementLabels } from "@nmt-arena/shared";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { getPublicEnv } from "@/lib/env";
 import { CAPTCHA_WAIT_MESSAGE, useCaptcha } from "@/components/auth/useCaptcha";
@@ -44,8 +44,6 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [region, setRegion] = useState("");
-  const [school, setSchool] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "free" | "taken" | "invalid">("idle");
   const captcha = useCaptcha();
@@ -120,7 +118,7 @@ export default function LoginPage() {
           options: {
             captchaToken: captcha.token,
             emailRedirectTo: callbackUrl(),
-            data: { username, display_name: displayName || username, region: region || null, school: school || null }
+            data: { username, display_name: displayName || username }
           }
         });
         if (result.error) throw result.error;
@@ -239,11 +237,6 @@ export default function LoginPage() {
                 {usernameStatus === "invalid" && <p className="mt-1 text-xs text-red-500">3-32 символи: латинські літери, цифри, _</p>}
               </div>
               <input className={inputClass} placeholder="Ім'я для профілю" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={60} />
-              <select className={inputClass} value={region} onChange={(e) => setRegion(e.target.value)}>
-                <option value="">Регіон (необовʼязково)</option>
-                {ukrainianRegions.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
-              <input className={inputClass} placeholder="Школа (необов'язково)" value={school} onChange={(e) => setSchool(e.target.value)} maxLength={120} />
 
               <div className="rounded-2xl border border-arena-200 p-3 dark:border-arena-800">
                 <div

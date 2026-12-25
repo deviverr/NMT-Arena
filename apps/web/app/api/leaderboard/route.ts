@@ -9,10 +9,7 @@ export async function GET(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "Некоректні параметри" }, { status: 400 });
   const query = parsed.data;
   const supabase = createServerSupabase();
-  let builder = supabase.from("leaderboard_global").select(leaderboardColumns).limit(query.limit);
-  if (query.scope === "region" && query.region) builder = builder.ilike("region", `%${query.region}%`);
-  const { data, error } = await builder;
+  const { data, error } = await supabase.from("leaderboard_global").select(leaderboardColumns).limit(query.limit);
   if (error) return NextResponse.json({ error: "Не вдалося завантажити лідерборд" }, { status: 500 });
-  // Signed-in users get the region, guests do not, so no cache may share the answer.
   return NextResponse.json({ rows: data ?? [] }, { headers: { "cache-control": "private, no-store" } });
 }

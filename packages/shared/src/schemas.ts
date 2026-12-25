@@ -22,8 +22,6 @@ export const signUpSchema = z.object({
   password: z.string().min(8).max(72),
   username: usernameSchema,
   display_name: z.string().trim().min(1).max(60),
-  region: z.enum(regionValues).nullable().optional(),
-  school: z.string().trim().max(120).nullable().optional(),
   accept_terms: z.literal(true)
 });
 
@@ -52,7 +50,7 @@ export const createGroupSchema = z.object({
   description: z.string().trim().max(240).nullable().optional(),
   group_type: z.enum(["general", "school_class", "study_group"]).default("general"),
   privacy: z.enum(["public", "private"]).optional(),
-  join_mode: z.enum(["invite_code", "approval"]).default("invite_code")
+  join_mode: z.enum(["invite_code", "approval"]).default("approval")
 }).transform((group) => ({ ...group, privacy: group.privacy ?? defaultGroupPrivacy(group.group_type) }));
 
 export const joinGroupSchema = z.object({
@@ -63,6 +61,8 @@ export const groupJoinRequestRespondSchema = z.object({
   request_id: z.string().uuid(),
   action: z.enum(["accept", "decline"])
 });
+
+export const groupJoinRequestWithdrawSchema = groupJoinRequestRespondSchema.pick({ request_id: true });
 
 export const friendRequestSchema = z.object({
   username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_]+$/)
@@ -228,8 +228,7 @@ export const meResponseSchema = z.object({
 export const leaderboardQuerySchema = z.object({
   subject: subjectSlugSchema.optional(),
   period: z.enum(["all", "month", "week", "today"]).default("all"),
-  scope: z.enum(["country", "region"]).default("country"),
-  region: z.string().optional(),
+  scope: z.enum(["country"]).default("country"),
   limit: z.coerce.number().int().min(1).max(100).default(50)
 });
 
@@ -242,7 +241,6 @@ export const leaderboardRowSchema = z.object({
   current_rank: z.string(),
   current_streak: z.number(),
   tests_completed: z.number(),
-  region: z.string().nullable(),
   global_rank: z.number(),
   name_color_css: z.string().nullable().optional(),
   is_supporter: z.boolean().optional(),

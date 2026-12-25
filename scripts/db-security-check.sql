@@ -140,11 +140,13 @@ select pg_temp.assert('generic: authenticated executes only allow-listed SECURIT
   not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'EXECUTE')
                 and p.proname not in ('get_my_profile', 'join_group_by_code', 'respond_group_join_request',
-                                      'group_invite_code', 'group_integrity_report', 'equip_loadout', 'request_friend')),
+                                      'group_invite_code', 'group_integrity_report', 'equip_loadout', 'request_friend',
+                                      'rotate_group_invite_code', 'withdraw_group_join_request')),
   coalesce((select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'EXECUTE')
               and p.proname not in ('get_my_profile', 'join_group_by_code', 'respond_group_join_request',
-                                    'group_invite_code', 'group_integrity_report', 'equip_loadout', 'request_friend')), ''));
+                                    'group_invite_code', 'group_integrity_report', 'equip_loadout', 'request_friend',
+                                      'rotate_group_invite_code', 'withdraw_group_join_request')), ''));
 select pg_temp.assert('generic: every public/private function pins search_path',
   not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname in ('public', 'private')
@@ -368,28 +370,22 @@ select pg_temp.chk('see own shadow ban flag', 'authenticated', '00000000-0000-40
 update profiles set shadow_banned = false where id = '00000000-0000-4000-a000-00000000000a';
 
 -- ---------------------------------------------------------------------------
--- School, college, city: the owner and members of the same group. Region: signed-in users
--- (202612250001, 202612250002). Alice looks, bob has the values.
+-- School, college, city, region: the owner and members of the same group
+-- (202612250001, 202612250002, 202612250003). Alice looks, bob has the values.
 -- ---------------------------------------------------------------------------
 delete from group_members where user_id = '00000000-0000-4000-a000-00000000000a';
-update profiles set is_banned = false, school = 'SECCHKPLACE school', college = 'SECCHKPLACE college', city = 'SECCHKPLACE city', region = 'SECCHKREGION'
+update profiles set is_banned = false, school = 'SECCHKPLACE school', college = 'SECCHKPLACE college', city = 'SECCHKPLACE city', region = 'SECCHKPLACE region'
 where id = '00000000-0000-4000-a000-00000000000b';
 select pg_temp.chk('read profiles.' || col, r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000b'::uuid end, format('select %I from profiles', col), 'denied')
-from (values ('school'), ('college'), ('city')) as v(col) cross join (values ('anon'), ('authenticated')) as roles(r);
+from (values ('school'), ('college'), ('city'), ('region')) as v(col) cross join (values ('anon'), ('authenticated')) as roles(r);
 select pg_temp.chk('filter or sort profiles by ' || col, r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
   format($$select id from profiles where %1$I like 'SECCHKPLACE%%' order by %1$I$$, col), 'denied')
-from (values ('school'), ('college'), ('city')) as v(col) cross join (values ('anon'), ('authenticated')) as roles(r);
-select pg_temp.chk('read profiles.region', 'anon', null, 'select region from profiles', 'denied');
-select pg_temp.chk('read region of another profile', 'authenticated', '00000000-0000-4000-a000-00000000000a',
-  $$select 1 from profiles where region = 'SECCHKREGION'$$, 'rows');
+from (values ('school'), ('college'), ('city'), ('region')) as v(col) cross join (values ('anon'), ('authenticated')) as roles(r);
 select pg_temp.chk('read profile_places', 'anon', null, 'select id from profile_places', 'denied');
 select pg_temp.chk('write profile_places', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$update profile_places set city = 'x'$$, 'denied', array['42501', '55000']);
-select pg_temp.chk('leaderboard shows no school or city', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
-  $$select 1 from leaderboard_global where school is not null or city is not null$$, 'no_rows')
+select pg_temp.chk('leaderboard shows no school, city or region', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  $$select 1 from leaderboard_global where school is not null or city is not null or region is not null$$, 'no_rows')
 from (values ('anon'), ('authenticated')) as roles(r);
-select pg_temp.chk('leaderboard shows the region', 'authenticated', '00000000-0000-4000-a000-00000000000a',
-  $$select 1 from leaderboard_global where username = 'secchk_bob' and region = 'SECCHKREGION'$$, 'rows');
-select pg_temp.chk('leaderboard hides the region', 'anon', null, $$select 1 from leaderboard_global where region is not null$$, 'no_rows');
 select pg_temp.chk('leaderboard still lists the pupils', 'anon', null, $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'rows');
 
 select pg_temp.assert('profile_places keeps the filters of a request away from hidden rows',
@@ -420,14 +416,13 @@ begin
   return array_to_string(hits, ',');
 end;
 $$;
-select pg_temp.assert('no table or view shows a guest any of them', pg_temp.places('anon', 'SECCHKPLACE') || pg_temp.places('anon', 'SECCHKREGION') = '');
-select pg_temp.assert('no table or view shows a stranger the school or city', pg_temp.places('authenticated', 'SECCHKPLACE') = '', pg_temp.places('authenticated', 'SECCHKPLACE'));
-select pg_temp.assert('signed-in users see the region where they did', pg_temp.places('authenticated', 'SECCHKREGION') = 'leaderboard_global,profiles', pg_temp.places('authenticated', 'SECCHKREGION'));
+select pg_temp.assert('no table or view shows a guest any of them', pg_temp.places('anon', 'SECCHKPLACE') = '');
+select pg_temp.assert('no table or view shows a stranger any of them', pg_temp.places('authenticated', 'SECCHKPLACE') = '', pg_temp.places('authenticated', 'SECCHKPLACE'));
 
 -- Who sees whom. Group 1: owner, member, blocked; a pending request and a former member. Group 2: other.
 insert into auth.users (id, email, aud, role, raw_user_meta_data, created_at, updated_at)
 select ('00000000-0000-4000-a000-0000000000e' || n)::uuid, name || '@example.test', 'authenticated', 'authenticated',
-  jsonb_build_object('username', 'secchk_' || name, 'school', 'school of ' || name), now(), now()
+  jsonb_build_object('username', 'secchk_' || name, 'school', 'school of ' || name, 'region', 'region of ' || name), now(), now()
 from (values (1, 'owner'), (2, 'member'), (3, 'blocked'), (4, 'pending'), (5, 'former'), (6, 'other')) as v(n, name);
 insert into groups (id, name, owner_id, privacy, join_mode, invite_code) values
   ('00000000-0000-4000-c000-0000000000e1', 'secchk e1', '00000000-0000-4000-a000-0000000000e1', 'public', 'approval', 'SECCHKE1'),
@@ -448,7 +443,7 @@ declare
 begin
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
-  select string_agg(replace(school, 'school of ', ''), ',' order by school) into seen from profile_places;
+  select string_agg(replace(school, 'school of ', ''), ',' order by school) into seen from profile_places where region like 'region of %';
   reset role;
   perform set_config('request.jwt.claims', '', true);
   return seen;
@@ -466,7 +461,92 @@ select pg_temp.chk('own school from get_my_profile', 'authenticated', '00000000-
   $$select 1 from public.get_my_profile() where school = 'school of other'$$, 'rows');
 select pg_temp.chk('change own school', 'authenticated', '00000000-0000-4000-a000-0000000000e6',
   $$update profiles set school = 'school of other!' where id = '00000000-0000-4000-a000-0000000000e6'$$, 'rows');
-select pg_temp.chk('service_role reads the table', 'service_role', null, $$select school, college, city from profiles where school = 'school of owner'$$, 'rows');
+
+-- Coming back, invite codes, answered requests (202612250003).
+create function pg_temp.act(p_name text, p_sql text) returns text language plpgsql as $$
+declare
+  answer text;
+  uid uuid := (select id from profiles where username = 'secchk_' || p_name);
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  execute p_sql into answer;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  return answer;
+end;
+$$;
+create function pg_temp.code(n integer) returns text language sql as $$ select invite_code from groups where id = ('00000000-0000-4000-c000-0000000000e' || n)::uuid $$;
+create function pg_temp.joins(p_name text, p_code text) returns text language sql as $$ select pg_temp.act(p_name, format('select public.join_group_by_code(%L)->>''status''', p_code)) $$;
+create function pg_temp.request(n integer, p_name text) returns uuid language sql as $$
+  select r.id from group_join_requests r join profiles p on p.id = r.user_id
+  where r.group_id = ('00000000-0000-4000-c000-0000000000e' || n)::uuid and p.username = 'secchk_' || p_name $$;
+create function pg_temp.answers(p_owner text, n integer, p_name text, p_action text) returns text language sql as $$
+  select pg_temp.act(p_owner, format('select public.respond_group_join_request(%L, %L)->>''status''', pg_temp.request(n, p_name), p_action)) $$;
+create function pg_temp.withdraws(p_who text, n integer, p_name text) returns text language sql as $$
+  select pg_temp.act(p_who, format('select public.withdraw_group_join_request(%L)', pg_temp.request(n, p_name))) $$;
+create function pg_temp.member(n integer, p_name text) returns boolean language sql as $$
+  select exists (select 1 from group_members m join profiles p on p.id = m.user_id
+    where m.group_id = ('00000000-0000-4000-c000-0000000000e' || n)::uuid and p.username = 'secchk_' || p_name) $$;
+create temp table secchk_code (n integer primary key, code text);
+insert into secchk_code values (1, pg_temp.code(1)), (2, pg_temp.code(2));
+create function pg_temp.kept(n integer) returns boolean language sql as $$ select code = pg_temp.code(secchk_code.n) from secchk_code where secchk_code.n = kept.n $$;
+create function pg_temp.note(n integer) returns void language sql as $$ update secchk_code set code = pg_temp.code(secchk_code.n) where secchk_code.n = note.n $$;
+create function pg_temp.old(n integer) returns text language sql as $$ select code from secchk_code where secchk_code.n = old.n $$;
+
+select pg_temp.assert('leaving keeps the code', pg_temp.kept(1));
+select pg_temp.assert('an owner cannot bring a former member back', pg_temp.answers('owner', 1, 'former', 'accept') = 'not_pending' and not pg_temp.member(1, 'former'));
+select pg_temp.assert('a former member can ask again', pg_temp.joins('former', pg_temp.code(1)) = 'pending');
+select pg_temp.assert('nobody else can withdraw a request', pg_temp.withdraws('other', 1, 'former') = 'false' and pg_temp.withdraws('owner', 1, 'former') = 'false');
+select pg_temp.assert('a pupil can withdraw it', pg_temp.withdraws('former', 1, 'former') = 'true' and pg_temp.withdraws('former', 1, 'former') = 'false');
+select pg_temp.assert('a withdrawn request cannot be accepted', pg_temp.answers('owner', 1, 'former', 'accept') = 'not_pending' and not pg_temp.member(1, 'former'));
+select pg_temp.assert('a stranger cannot answer a request', pg_temp.answers('other', 1, 'pending', 'accept') = 'forbidden' and pg_temp.answers('pending', 1, 'pending', 'accept') = 'forbidden');
+select pg_temp.assert('a declined request cannot be accepted later', pg_temp.answers('owner', 1, 'pending', 'decline') = 'declined' and pg_temp.answers('owner', 1, 'pending', 'accept') = 'not_pending' and not pg_temp.member(1, 'pending'));
+select pg_temp.assert('a new request can', pg_temp.joins('pending', pg_temp.code(1)) = 'pending' and pg_temp.answers('owner', 1, 'pending', 'accept') = 'accepted' and pg_temp.member(1, 'pending'));
+select pg_temp.assert('a stranger and a member cannot change the code',
+  pg_temp.act('other', $$select public.rotate_group_invite_code('00000000-0000-4000-c000-0000000000e1')$$) is null
+  and pg_temp.act('member', $$select public.rotate_group_invite_code('00000000-0000-4000-c000-0000000000e1')$$) is null and pg_temp.kept(1));
+select pg_temp.assert('the owner can', pg_temp.act('owner', $$select public.rotate_group_invite_code('00000000-0000-4000-c000-0000000000e1')$$) = pg_temp.code(1) and not pg_temp.kept(1) and pg_temp.code(1) ~ '^[0-9A-F]{10}$');
+select pg_temp.assert('the old code stops working', pg_temp.joins('other', pg_temp.old(1)) = 'not_found');
+
+select pg_temp.assert('by code, at once: a new pupil joins', pg_temp.joins('member', pg_temp.code(2)) = 'joined' and pg_temp.member(2, 'member'));
+select pg_temp.chk('a member cannot remove another one', 'authenticated', '00000000-0000-4000-a000-0000000000e2',
+  $$delete from group_members where group_id = '00000000-0000-4000-c000-0000000000e2' and user_id = '00000000-0000-4000-a000-0000000000e6'$$, 'no_rows');
+select pg_temp.chk('the owner removes a member', 'authenticated', '00000000-0000-4000-a000-0000000000e6',
+  $$delete from group_members where group_id = '00000000-0000-4000-c000-0000000000e2' and user_id = '00000000-0000-4000-a000-0000000000e2'$$, 'rows');
+select pg_temp.assert('a removal changes the code', not pg_temp.kept(2) and pg_temp.joins('member', pg_temp.old(2)) = 'not_found');
+select pg_temp.assert('with the new code a removed member only asks',
+  pg_temp.joins('member', pg_temp.code(2)) = 'pending' and pg_temp.joins('member', pg_temp.code(2)) = 'already_requested' and not pg_temp.member(2, 'member') and pg_temp.sees('other') = 'other!');
+select pg_temp.assert('withdrawing does not open a way back', pg_temp.withdraws('member', 2, 'member') = 'true' and pg_temp.joins('member', pg_temp.code(2)) = 'pending' and not pg_temp.member(2, 'member'));
+select pg_temp.note(2);
+select pg_temp.assert('by code, at once: someone who left comes back only with the owner', pg_temp.joins('former', pg_temp.code(2)) = 'joined'
+  and pg_temp.act('former', $$with gone as (delete from group_members where group_id = '00000000-0000-4000-c000-0000000000e2' and user_id = auth.uid() returning 1) select count(*) from gone$$) = '1'
+  and pg_temp.joins('former', pg_temp.code(2)) = 'pending' and not pg_temp.member(2, 'former') and pg_temp.kept(2));
+update groups set join_mode = 'approval' where id = '00000000-0000-4000-c000-0000000000e2';
+select pg_temp.assert('switching to approval keeps the code', pg_temp.kept(2));
+update groups set join_mode = 'invite_code' where id = '00000000-0000-4000-c000-0000000000e2';
+select pg_temp.assert('switching to "by code" changes it', not pg_temp.kept(2));
+insert into groups (id, name, owner_id) values ('00000000-0000-4000-c000-0000000000e3', 'secchk e3', '00000000-0000-4000-a000-0000000000e1');
+select pg_temp.assert('a new group asks the owner and has a long code', (select join_mode = 'approval' and invite_code ~ '^[0-9A-F]{10}$' from groups where id = '00000000-0000-4000-c000-0000000000e3'));
+insert into group_members (group_id, user_id, role) values ('00000000-0000-4000-c000-0000000000e3', '00000000-0000-4000-a000-0000000000e1', 'owner'), ('00000000-0000-4000-c000-0000000000e3', '00000000-0000-4000-a000-0000000000e5', 'member');
+delete from groups where id = '00000000-0000-4000-c000-0000000000e3';
+select pg_temp.assert('a group with members can be deleted', not exists (select 1 from group_join_requests where group_id = '00000000-0000-4000-c000-0000000000e3'));
+select pg_temp.note(1);
+delete from auth.users where id = '00000000-0000-4000-a000-0000000000e4';
+select pg_temp.assert('an account of a member can be deleted', not pg_temp.member(1, 'pending') and pg_temp.kept(1) and (select member_count = 3 from groups where id = '00000000-0000-4000-c000-0000000000e1'));
+select pg_temp.chk('write group_join_requests', 'authenticated', '00000000-0000-4000-a000-0000000000e1', $$update group_join_requests set status = 'pending'$$, 'denied');
+
+-- An older client sends school and region at sign-up: the profile keeps them, the account does not.
+insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+values ('00000000-0000-4000-a000-0000000000e6', '00000000-0000-4000-a000-0000000000e6', '{"sub": "e6", "school": "x", "region": "y"}', 'email', now(), now());
+set constraints auth.drop_signup_places_trg immediate;
+select pg_temp.assert('the account keeps no school or region of a sign-up',
+  not exists (select 1 from auth.users where email like '%@example.test' and raw_user_meta_data ?| array['school', 'region'])
+  and (select identity_data = '{"sub": "e6"}' from auth.identities where provider_id = '00000000-0000-4000-a000-0000000000e6')
+  and (select raw_user_meta_data->>'username' = 'secchk_other' from auth.users where id = '00000000-0000-4000-a000-0000000000e6')
+  and (select region = 'region of owner' from profiles where username = 'secchk_owner'));
+set constraints auth.drop_signup_places_trg deferred;
+select pg_temp.chk('service_role reads the table', 'service_role', null, $$select school, college, city, region from profiles where school = 'school of owner'$$, 'rows');
 select pg_temp.assert('guests can call only harmless functions',
   coalesce((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
             where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')

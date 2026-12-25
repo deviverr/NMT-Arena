@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { subjects, ukrainianRegions } from "@nmt-arena/shared";
+import { subjects } from "@nmt-arena/shared";
 
 export function LeaderboardFilters({ selectedSubject }: { selectedSubject?: string }) {
   return (
@@ -16,15 +16,6 @@ export function LeaderboardFilters({ selectedSubject }: { selectedSubject?: stri
             {subject.nameUa}
           </Link>
         ))}
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <select className="arena-input" aria-label="Обрати масштаб">
-          <option>Країна</option>
-          <option>Регіон</option>
-        </select>
-        <select className="arena-input" aria-label="Обрати регіон">
-          {ukrainianRegions.map((region) => <option key={region}>{region}</option>)}
-        </select>
       </div>
     </div>
   );

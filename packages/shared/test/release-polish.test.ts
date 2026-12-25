@@ -36,7 +36,7 @@ describe("release polish schemas", () => {
     expect(createGroupSchema.parse({ name: "Фізика 2026" })).toMatchObject({
       group_type: "general",
       privacy: "public",
-      join_mode: "invite_code"
+      join_mode: "approval"
     });
     expect(createGroupSchema.parse({ name: "Клас 11-А", privacy: "private", join_mode: "approval" })).toMatchObject({
       privacy: "private",

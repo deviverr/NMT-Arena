@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { defaultGroupPrivacy } from "@nmt-arena/shared";
 
-async function postJson(url: string, body: unknown) {
-  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+async function sendJson(url: string, body: unknown, method = "POST") {
+  const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = (await res.json().catch(() => ({}))) as { error?: string; id?: string; pending?: boolean };
   if (!res.ok) throw new Error(data.error ?? "Сталася помилка");
   return data;
@@ -16,7 +16,7 @@ export function CreateGroupForm() {
   const [name, setName] = useState("");
   const [groupType, setGroupType] = useState("general");
   const [privacy, setPrivacy] = useState<"public" | "private">("public");
-  const [joinMode, setJoinMode] = useState<"invite_code" | "approval">("invite_code");
+  const [joinMode, setJoinMode] = useState<"invite_code" | "approval">("approval");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -25,7 +25,7 @@ export function CreateGroupForm() {
     setBusy(true);
     setError(null);
     try {
-      const data = await postJson("/api/groups", { name, group_type: groupType, privacy, join_mode: joinMode });
+      const data = await sendJson("/api/groups", { name, group_type: groupType, privacy, join_mode: joinMode });
       if (data.id) router.push(`/groups/${data.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Помилка");
@@ -37,7 +37,7 @@ export function CreateGroupForm() {
   return (
     <form onSubmit={submit} className="arena-card space-y-3">
       <h2 className="text-2xl font-black">Створити групу</h2>
-      <p className="text-sm text-muted">Учасники однієї групи бачать школу, заклад вступу й місто одне одного.</p>
+      <p className="text-sm text-muted">Учасники однієї групи бачать школу, заклад вступу, місто й область одне одного.</p>
       <input
         className="min-h-11 w-full rounded-2xl border border-line-strong bg-card px-4"
         placeholder="Назва групи"
@@ -71,11 +71,12 @@ export function CreateGroupForm() {
         <label className="grid gap-1 text-sm font-bold">
           Вступ
           <select className="min-h-11 rounded-2xl border border-line-strong bg-card px-4" value={joinMode} onChange={(e) => setJoinMode(e.target.value as "invite_code" | "approval")}>
-            <option value="invite_code">За кодом одразу</option>
             <option value="approval">Через підтвердження</option>
+            <option value="invite_code">За кодом одразу</option>
           </select>
         </label>
       </div>
+      {joinMode === "invite_code" && <p className="text-sm font-bold text-amber-600 dark:text-amber-300">Кожен, хто отримає код, одразу стане учасником і побачить школу, заклад вступу, місто й область усіх у групі.</p>}
       {error && <p className="text-sm font-bold text-danger">{error}</p>}
       <button type="submit" className="arena-button" disabled={busy}>{busy ? "Створення..." : "Створити"}</button>
     </form>
@@ -95,7 +96,7 @@ export function JoinGroupForm({ initialCode = "" }: { initialCode?: string }) {
     setError(null);
     setMessage(null);
     try {
-      const data = await postJson("/api/groups/join", { invite_code: code });
+      const data = await sendJson("/api/groups/join", { invite_code: code });
       if (data.pending) {
         setMessage("Запит на вступ надіслано. Власник групи має його підтвердити.");
         return;
@@ -111,7 +112,7 @@ export function JoinGroupForm({ initialCode = "" }: { initialCode?: string }) {
   return (
     <form onSubmit={submit} className="arena-card space-y-3">
       <h2 className="text-2xl font-black">Приєднатися за кодом</h2>
-      <p className="text-sm text-muted">Учасники однієї групи бачать школу, заклад вступу й місто одне одного.</p>
+      <p className="text-sm text-muted">Учасники однієї групи бачать школу, заклад вступу, місто й область одне одного.</p>
       <input
         className="min-h-11 w-full rounded-2xl border border-line-strong bg-card px-4 uppercase"
         placeholder="Код запрошення"
@@ -135,7 +136,7 @@ export function LeaveGroupButton({ groupId }: { groupId: string }) {
   async function leave() {
     setBusy(true);
     try {
-      await postJson(`/api/groups/${groupId}/leave`, {});
+      await sendJson(`/api/groups/${groupId}/leave`, {});
       router.push("/groups");
       router.refresh();
     } finally {
@@ -173,5 +174,39 @@ export function RespondGroupRequestButton({ requestId }: { requestId: string }) 
       <button type="button" disabled={busy} onClick={() => respond("accept")} className="rounded-xl bg-arena-500 px-3 py-2 text-sm font-bold text-white">Прийняти</button>
       <button type="button" disabled={busy} onClick={() => respond("decline")} className="rounded-xl border border-line-strong px-3 py-2 text-sm font-bold">Відхилити</button>
     </div>
+  );
+}
+
+/** One request to the server after a question, then the page shows the new state. */
+export function GroupActionButton({ url, method = "POST", body = {}, label, question }: {
+  url: string;
+  method?: "POST" | "DELETE";
+  body?: Record<string, string>;
+  label: string;
+  question: string;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run() {
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await sendJson(url, body, method);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Помилка");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button type="button" onClick={run} disabled={busy} className="rounded-xl border border-line-strong px-3 py-2 text-sm font-bold">{busy ? "..." : label}</button>
+      {error && <span role="alert" className="text-xs font-bold text-danger">{error}</span>}
+    </span>
   );
 }
