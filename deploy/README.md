@@ -191,6 +191,9 @@ Swaps web to `nmt-arena-web:previous`. DB migrations are not reverted: if a migr
 damaged data, restore a backup (below) and deploy the previous commit
 (`git checkout <sha> && deploy/deploy.sh`).
 
+A web image from before 25 Dec 2026 shows guests "not found" on `/profile/<name>`: it asks for the
+school and city, which are for signed-in users only. Do not change the grants, deploy a fixed web instead.
+
 ## 4. Backups / restore
 - `backup` service: daily 03:30 Kyiv, gzip `pg_dump --clean --if-exists` of the whole DB
   (auth + public) into `/home/deploy/nmt-arena/backups/{daily,weekly,monthly,last}`.

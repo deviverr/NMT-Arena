@@ -12,7 +12,7 @@ async function getBoard() {
     supabase.auth.getUser()
   ]);
   const rows = (data ?? []).map(normalizeLeaderboardRow).filter((row): row is NonNullable<typeof row> => row !== null);
-  // The view leaves school and city empty for guests.
+  // The view leaves school, city and region empty for guests.
   return { rows: await withNameColors(supabase, rows), signedIn: Boolean(auth.user) };
 }
 

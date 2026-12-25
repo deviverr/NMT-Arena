@@ -1,5 +1,5 @@
--- A pupil's school, college and city are for signed-in users only. Guests (role anon) could
--- read them for everybody through the API. No row is changed here, only who may read.
+-- A pupil's school, college, city and region are for signed-in users only. No row is changed
+-- here, only who may read.
 --
 -- Web images built before 25 Dec 2026 name these columns on the profile page, so with them a
 -- guest gets "not found" there until the web image is rebuilt. Everything else keeps working.
@@ -7,7 +7,7 @@
 set local client_min_messages = warning;
 
 -- 1. The table. A query of a guest that names one of these columns, also in a filter, is refused.
-revoke select (school, college, city) on profiles from anon;
+revoke select (school, college, city, region) on profiles from anon;
 
 -- 2. The view runs as its owner, so the revoke does not reach it. Same columns as before (guest
 -- pages read "*"), but empty for whoever may not read them in the table. A filter sees the empty value too.
@@ -16,7 +16,8 @@ select
   p.id, p.username, p.display_name, p.avatar_url,
   p.total_xp, p.current_rank, p.current_streak,
   case when has_column_privilege('public.profiles', 'city', 'select') then p.city end as city,
-  p.region, p.country,
+  case when has_column_privilege('public.profiles', 'region', 'select') then p.region end as region,
+  p.country,
   case when has_column_privilege('public.profiles', 'school', 'select') then p.school end as school,
   p.tests_completed,
   (p.supporter_until is not null and p.supporter_until > now()) as is_supporter,

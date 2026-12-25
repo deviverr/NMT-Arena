@@ -368,24 +368,24 @@ select pg_temp.chk('see own shadow ban flag', 'authenticated', '00000000-0000-40
 update profiles set shadow_banned = false where id = '00000000-0000-4000-a000-00000000000a';
 
 -- ---------------------------------------------------------------------------
--- School, college and city: signed-in users only (202612250001)
+-- School, college, city and region: signed-in users only (202612250001)
 -- ---------------------------------------------------------------------------
-update profiles set school = 'SECCHKPLACE school', college = 'SECCHKPLACE college', city = 'SECCHKPLACE city', is_banned = false
+update profiles set school = 'SECCHKPLACE school', college = 'SECCHKPLACE college', city = 'SECCHKPLACE city', region = 'SECCHKPLACE region', is_banned = false
 where id in ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b');
 select pg_temp.chk('read profiles.' || col, 'anon', null, format('select %I from profiles', col), 'denied')
-from (values ('school'), ('college'), ('city')) as v(col);
+from (values ('school'), ('college'), ('city'), ('region')) as v(col);
 select pg_temp.chk('filter profiles by ' || col, 'anon', null, format($$select id from profiles where %I like 'SECCHKPLACE%%'$$, col), 'denied')
-from (values ('school'), ('college'), ('city')) as v(col);
+from (values ('school'), ('college'), ('city'), ('region')) as v(col);
 select pg_temp.chk('read school and city in another profile', 'authenticated', '00000000-0000-4000-a000-00000000000a',
-  $$select 1 from profiles where id = '00000000-0000-4000-a000-00000000000b' and school = 'SECCHKPLACE school' and college = 'SECCHKPLACE college' and city = 'SECCHKPLACE city'$$, 'rows');
-select pg_temp.chk('leaderboard shows no school or city', 'anon', null,
-  $$select 1 from leaderboard_global where school is not null or city is not null$$, 'no_rows');
-select pg_temp.chk('leaderboard filter by city finds nothing', 'anon', null,
-  $$select 1 from leaderboard_global where city ilike '%SECCHKPLACE%'$$, 'no_rows');
+  $$select 1 from profiles where id = '00000000-0000-4000-a000-00000000000b' and school = 'SECCHKPLACE school' and college = 'SECCHKPLACE college' and city = 'SECCHKPLACE city' and region = 'SECCHKPLACE region'$$, 'rows');
+select pg_temp.chk('leaderboard shows no school, city or region', 'anon', null,
+  $$select 1 from leaderboard_global where school is not null or city is not null or region is not null$$, 'no_rows');
+select pg_temp.chk('leaderboard filter by city or region finds nothing', 'anon', null,
+  $$select 1 from leaderboard_global where city ilike '%SECCHKPLACE%' or region ilike '%SECCHKPLACE%'$$, 'no_rows');
 select pg_temp.chk('leaderboard still lists the pupils', 'anon', null,
   $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'rows');
 select pg_temp.chk('leaderboard shows school and city', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
-  $$select 1 from leaderboard_global where username = 'secchk_bob' and school = 'SECCHKPLACE school' and city ilike '%SECCHKPLACE%'$$, 'rows')
+  $$select 1 from leaderboard_global where username = 'secchk_bob' and school = 'SECCHKPLACE school' and city ilike '%SECCHKPLACE%' and region = 'SECCHKPLACE region'$$, 'rows')
 from (values ('authenticated'), ('service_role')) as roles(r);
 
 -- Every table and view a role can read, with every column it can read: where does the marker show up?

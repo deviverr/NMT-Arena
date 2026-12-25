@@ -134,8 +134,8 @@ try {
     check(`${path.replace(alice.username, "<user>")} shows the student`, shows(page, await page.text(), alice.username), page.status);
   }
 
-  // ---- school and city are for signed-in users only ------------------------------------------
-  const place = { school: `School-${run}`, college: `College-${run}`, city: `City-${run}` };
+  // ---- school, city and region are for signed-in users only ------------------------------------------
+  const place = { school: `School-${run}`, college: `College-${run}`, city: `City-${run}`, region: `Region-${run}` };
   await db(`profiles?id=eq.${alice.id}`, { method: "PATCH", body: place });
   const leaks = (text) => Object.values(place).some((value) => text.includes(value));
   const guestDb = (path) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: { apikey: ANON_KEY } });
@@ -151,15 +151,15 @@ try {
   check("guest finds nobody by city", byCity.status === 200 && (await byCity.text()) === "[]", byCity.status);
   for (const path of [
     "/", "/leaderboard", "/leaderboard/math", `/profile/${alice.username}`, "/groups", "/friends", "/duels", "/stats", "/sitemap.xml",
-    "/api/leaderboard?limit=100", `/api/leaderboard?scope=city&city=${place.city}`, "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
+    "/api/leaderboard?limit=100", `/api/leaderboard?scope=city&city=${place.city}`, `/api/leaderboard?scope=region&region=${place.region}`, "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
   ]) {
     const page = await fetch(`${SITE}${path}`);
     const text = await page.text();
     // The city itself is in the address of the filtered request, never in the answer.
-    check(`guest sees no school or city on ${path.replace(alice.username, "<user>").replace(place.city, "<city>")}`, page.status < 500 && !leaks(text), page.status);
+    check(`guest sees no school or city on ${path.replace(alice.username, "<user>").replace(place.city, "<city>").replace(place.region, "<region>")}`, page.status < 500 && !leaks(text), page.status);
   }
   const userDb = (path) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: { apikey: ANON_KEY, authorization: `Bearer ${mallory.token}` } });
-  const seen = await (await userDb(`profiles?select=school,college,city&id=eq.${alice.id}`)).json();
+  const seen = await (await userDb(`profiles?select=school,college,city,region&id=eq.${alice.id}`)).json();
   check("signed-in user reads school and city as before", JSON.stringify(seen) === JSON.stringify([place]), seen);
   const userBoard = await api(`/api/leaderboard?scope=city&city=${place.city}`, { token: mallory.token });
   check("signed-in user filters the leaderboard by city as before", userBoard.body.rows?.length === 1 && userBoard.body.rows[0].school === place.school, userBoard);

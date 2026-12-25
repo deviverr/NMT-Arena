@@ -48,7 +48,7 @@ export default async function PublicProfilePage({
   const supabase = createServerSupabase();
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, username, display_name, avatar_url, bio, region, total_xp, current_rank, current_streak, longest_streak, tests_completed, supporter_until")
+    .select("id, username, display_name, avatar_url, bio, total_xp, current_rank, current_streak, longest_streak, tests_completed, supporter_until")
     .eq("username", username)
     .maybeSingle();
   if (!profile) notFound();
