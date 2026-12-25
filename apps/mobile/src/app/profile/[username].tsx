@@ -17,13 +17,13 @@ type Relation = { kind: "none" } | { kind: "outgoing" | "incoming" | "friends"; 
 async function loadProfile(username: string, myId: string | null) {
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("id, username, display_name, avatar_url, bio, school, city, total_xp, current_rank, current_streak, longest_streak, tests_completed, supporter_until")
+    .select("id, username, display_name, avatar_url, bio, total_xp, current_rank, current_streak, longest_streak, tests_completed, supporter_until")
     .ilike("username", usernameLike(username))
     .maybeSingle();
   if (error) throw error;
   if (!profile) return null;
   const own = myId === profile.id;
-  const [sessions, userBadges, loadout, sanctions, pair, dashboard] = await Promise.all([
+  const [sessions, userBadges, loadout, sanctions, pair, dashboard, place] = await Promise.all([
     supabase.from("test_sessions").select("id, created_at, score, total_questions, xp_earned, time_spent_seconds, subjects(name_ua, icon)").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(8),
     supabase.from("user_badges").select("badge_definitions(slug)").eq("user_id", profile.id),
     supabase.from("profile_loadout").select("name_color_id, avatar_frame_id, flair_id").eq("user_id", profile.id).maybeSingle(),
@@ -32,7 +32,9 @@ async function loadProfile(username: string, myId: string | null) {
       ? supabase.from("friends").select("id, requester_id, addressee_id, status").or(`and(requester_id.eq.${myId},addressee_id.eq.${profile.id}),and(requester_id.eq.${profile.id},addressee_id.eq.${myId})`)
       : Promise.resolve({ data: null }),
     // Own profile: badge progress needs private counters, which the dashboard API computes.
-    own ? api<{ badges: { slug: string; earned_at: string | null; progress?: { current: number; goal: number; percent: number } }[] }>("/api/extension/dashboard").catch(() => null) : Promise.resolve(null)
+    own ? api<{ badges: { slug: string; earned_at: string | null; progress?: { current: number; goal: number; percent: number } }[] }>("/api/extension/dashboard").catch(() => null) : Promise.resolve(null),
+    // The database refuses these two to guests, and a refused column fails the whole query.
+    myId ? supabase.from("profiles").select("school, city").eq("id", profile.id).maybeSingle() : Promise.resolve({ data: null })
   ]);
   const ids = [loadout.data?.name_color_id, loadout.data?.avatar_frame_id, loadout.data?.flair_id].filter((id): id is number => typeof id === "number");
   const worn = ids.length ? (await supabase.from("cosmetics").select("id, type, css_value").in("id", ids)).data ?? [] : [];
@@ -47,6 +49,8 @@ async function loadProfile(username: string, myId: string | null) {
   const progress = new Map((dashboard?.badges ?? []).map((b) => [b.slug, b.progress]));
   return {
     profile,
+    school: place.data?.school ?? null,
+    city: place.data?.city ?? null,
     own,
     relation,
     sessions: (sessions.data ?? []) as unknown as { id: string; created_at: string | null; score: number; total_questions: number; xp_earned: number; time_spent_seconds: number; subjects: { name_ua: string; icon: string } | null }[],
@@ -97,8 +101,8 @@ export default function ProfileScreen() {
           <Chip label={`${rank.current.emoji} ${rank.current.name}`} />
           {supporter ? <Chip label="💚 Підтримує проєкт" /> : null}
           {data.sanction ? <Chip label="🤖 Підозра на ШІ" bg={c.dangerSoft} color={c.danger} /> : null}
-          {p.school ? <Chip label={p.school} bg={c.inset} color={c.fg} /> : null}
-          {p.city ? <Chip label={p.city} bg={c.inset} color={c.fg} /> : null}
+          {data.school ? <Chip label={data.school} bg={c.inset} color={c.fg} /> : null}
+          {data.city ? <Chip label={data.city} bg={c.inset} color={c.fg} /> : null}
         </Row>
         <View style={{ alignSelf: "stretch", gap: 4 }}>
           <ProgressBar percent={rank.percent} />

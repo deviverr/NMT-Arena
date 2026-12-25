@@ -5,15 +5,19 @@ import { normalizeLeaderboardRow, withNameColors } from "@/lib/leaderboard";
 
 export const dynamic = "force-dynamic";
 
-async function getRows() {
+async function getBoard() {
   const supabase = createServerSupabase();
-  const { data } = await supabase.from("leaderboard_global").select("*").order("total_xp", { ascending: false }).limit(50);
+  const [{ data }, { data: auth }] = await Promise.all([
+    supabase.from("leaderboard_global").select("*").order("total_xp", { ascending: false }).limit(50),
+    supabase.auth.getUser()
+  ]);
   const rows = (data ?? []).map(normalizeLeaderboardRow).filter((row): row is NonNullable<typeof row> => row !== null);
-  return withNameColors(supabase, rows);
+  // The view leaves school, city and region empty for guests.
+  return { rows: await withNameColors(supabase, rows), signedIn: Boolean(auth.user) };
 }
 
 export default async function LeaderboardPage() {
-  const rows = await getRows();
+  const { rows, signedIn } = await getBoard();
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <div>
@@ -21,7 +25,7 @@ export default async function LeaderboardPage() {
         <p className="mt-2 text-muted">XP оновлюється в реальному часі після кожного валідного тесту.</p>
       </div>
       <LeaderboardFilters />
-      <LeaderboardTable initialRows={rows} />
+      <LeaderboardTable initialRows={rows} showSchool={signedIn} />
     </div>
   );
 }

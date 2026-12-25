@@ -13,5 +13,6 @@ export async function GET(request: Request) {
   if (query.scope === "city" && query.city) builder = builder.ilike("city", `%${query.city}%`);
   const { data, error } = await builder;
   if (error) return NextResponse.json({ error: "Не вдалося завантажити лідерборд" }, { status: 500 });
-  return NextResponse.json({ rows: data ?? [] });
+  // Signed-in users get more columns than guests, so no cache may share the answer.
+  return NextResponse.json({ rows: data ?? [] }, { headers: { "cache-control": "private, no-store" } });
 }
