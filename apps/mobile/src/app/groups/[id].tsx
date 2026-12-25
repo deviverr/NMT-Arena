@@ -128,7 +128,7 @@ export default function GroupScreen() {
             <Row gap={8}>
               <Text style={{ fontWeight: "900" }}>{fmt(m.profiles!.total_xp)} XP</Text>
               {data.isOwner && m.profiles!.id !== g.owner_id ? (
-                <Button title="Вилучити" small variant="secondary" busy={busy === m.profiles!.id} onPress={() => confirm(`Вилучити ${m.profiles!.display_name ?? m.profiles!.username}?`, "Код запрошення зміниться, а повернутися можна буде лише за твоєю згодою.", "Вилучити", m.profiles!.id, () => api(`/api/groups/${g.id}/members`, { method: "DELETE", body: { user_id: m.profiles!.id } }))} />
+                <Button title="✕" small variant="secondary" busy={busy === m.profiles!.id} onPress={() => confirm(`Вилучити ${m.profiles!.display_name ?? m.profiles!.username}?`, "Код запрошення зміниться, а повернутися можна буде лише за твоєю згодою.", "Вилучити", m.profiles!.id, () => api(`/api/groups/${g.id}/members`, { method: "DELETE", body: { user_id: m.profiles!.id } }))} />
               ) : null}
             </Row>
           }

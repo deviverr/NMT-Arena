@@ -72,7 +72,7 @@ Account deletion: Профіль → Налаштування → Видалит
 **App Store — Data types collected (all linked to the user, none used for tracking):**
 - Contact info: email address (app functionality).
 - Identifiers: user ID (app functionality).
-- User content: profile info you add, such as name, school, city and avatar (app functionality).
+- User content: profile info you add, such as name, school, city, region and avatar (app functionality).
 - Usage data: product interaction, i.e. test scores, timings and integrity counters (app functionality, analytics).
 - Purchases: purchase history (app functionality).
 - Diagnostics: none.

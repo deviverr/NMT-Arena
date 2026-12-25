@@ -112,9 +112,9 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         <h2 className="text-2xl font-black">Рейтинг групи</h2>
         <ol className="mt-4 space-y-2">
           {members.map((m, index) => (
-            <li key={m.profiles!.id} className="flex items-center gap-3 rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
+            <li key={m.profiles!.id} className="flex flex-wrap items-center gap-3 sm:flex-nowrap rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
               <span className="w-8 text-center text-lg font-black text-accent">{index + 1}</span>
-              <Link href={`/profile/${m.profiles!.username}`} className="flex-1 font-bold hover:underline">
+              <Link href={`/profile/${m.profiles!.username}`} className="min-w-[70%] flex-1 break-words font-bold hover:underline sm:min-w-0">
                 {m.profiles!.display_name ?? m.profiles!.username}
                 {sanctioned.has(m.profiles!.id) && <SanctionMark className="ml-1" />}
                 {m.role === "owner" && <span className="ml-2 text-xs font-bold text-amber-600 dark:text-amber-300">власник</span>}
@@ -122,13 +122,13 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
               <RankBadge totalXp={m.profiles!.total_xp} />
               <span className="w-20 text-right font-black">{m.profiles!.total_xp} XP</span>
               {isOwner && m.profiles!.id !== group.owner_id && (
-                <GroupActionButton
+                <span className="ml-auto"><GroupActionButton
                   url={`/api/groups/${group.id}/members`}
                   method="DELETE"
                   body={{ user_id: m.profiles!.id }}
                   label="Вилучити"
                   question={`Вилучити ${m.profiles!.display_name ?? m.profiles!.username} з групи? Код запрошення зміниться, а повернутися можна буде лише за твоєю згодою.`}
-                />
+                /></span>
               )}
             </li>
           ))}
