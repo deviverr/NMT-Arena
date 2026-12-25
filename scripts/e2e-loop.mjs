@@ -149,12 +149,14 @@ try {
   check("guest leaderboard has the student without school and city", guestBoard.includes(alice.username) && !leaks(guestBoard));
   const byCity = await guestDb(`leaderboard_global?select=username&city=ilike.*${place.city}*`);
   check("guest finds nobody by city", byCity.status === 200 && (await byCity.text()) === "[]", byCity.status);
+  const byRegion = await guestDb(`leaderboard_global?select=username&region=eq.${place.region}`);
+  check("guest finds nobody by region", byRegion.status === 200 && (await byRegion.text()) === "[]", byRegion.status);
   for (const path of [
     "/", "/leaderboard", "/leaderboard/math", `/profile/${alice.username}`, "/groups", "/friends", "/duels", "/stats", "/sitemap.xml",
     "/api/leaderboard?limit=100", `/api/leaderboard?scope=city&city=${place.city}`, `/api/leaderboard?scope=region&region=${place.region}`, "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
   ]) {
     const page = await fetch(`${SITE}${path}`);
-    const text = await page.text();
+    const text = (await page.text()) + (await (await fetch(`${SITE}${path}`, { headers: { rsc: "1" } })).text());
     // The city itself is in the address of the filtered request, never in the answer.
     check(`guest sees no school or city on ${path.replace(alice.username, "<user>").replace(place.city, "<city>").replace(place.region, "<region>")}`, page.status < 500 && !leaks(text), page.status);
   }

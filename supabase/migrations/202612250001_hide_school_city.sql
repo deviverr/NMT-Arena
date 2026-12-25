@@ -11,6 +11,7 @@ revoke select (school, college, city, region) on profiles from anon;
 
 -- 2. The view runs as its owner, so the revoke does not reach it. Same columns as before (guest
 -- pages read "*"), but empty for whoever may not read them in the table. A filter sees the empty value too.
+-- Do not read this view in a SECURITY DEFINER function for guests: there the check sees the function owner.
 create or replace view leaderboard_global with (security_invoker = false) as
 select
   p.id, p.username, p.display_name, p.avatar_url,
