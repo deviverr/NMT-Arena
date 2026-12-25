@@ -48,12 +48,16 @@ export default async function PublicProfilePage({
   const supabase = createServerSupabase();
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, username, display_name, avatar_url, bio, school, college, city, region, total_xp, current_rank, current_streak, longest_streak, tests_completed, supporter_until")
+    .select("id, username, display_name, avatar_url, bio, region, total_xp, current_rank, current_streak, longest_streak, tests_completed, supporter_until")
     .eq("username", username)
     .maybeSingle();
   if (!profile) notFound();
   const { data: auth } = await supabase.auth.getUser();
   const isOwnProfile = auth.user?.id === profile.id;
+  // The database refuses these two to guests, and a refused column fails the whole query.
+  const { data: place } = auth.user
+    ? await supabase.from("profiles").select("school, city").eq("id", profile.id).maybeSingle()
+    : { data: null };
   const { data: pairRows } = auth.user && !isOwnProfile
     ? await supabase
         .from("friends")
@@ -126,8 +130,8 @@ export default async function PublicProfilePage({
               <RankBadge totalXp={profile.total_xp} />
               {supporter && <SupporterBadge />}
               {sanction && <SanctionBadge expiresAt={sanction.expires_at} kind={sanction.kind} />}
-              {profile.school ? <span className="rounded-full bg-arena-50 px-3 py-1 text-sm font-bold dark:bg-arena-950">{profile.school}</span> : null}
-              {profile.city ? <span className="rounded-full bg-arena-50 px-3 py-1 text-sm font-bold dark:bg-arena-950">{profile.city}</span> : null}
+              {place?.school ? <span className="rounded-full bg-arena-50 px-3 py-1 text-sm font-bold dark:bg-arena-950">{place.school}</span> : null}
+              {place?.city ? <span className="rounded-full bg-arena-50 px-3 py-1 text-sm font-bold dark:bg-arena-950">{place.city}</span> : null}
             </div>
           </div>
           {relation && <FriendshipButton username={profile.username} relation={relation} />}

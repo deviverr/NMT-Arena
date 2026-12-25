@@ -125,11 +125,48 @@ try {
     after.total_xp === result.body.new_total_xp && after.coin_balance === result.body.new_coin_balance && after.tests_completed === 1 && after.current_streak === 1,
     { after, body: result.body }
   );
+  // A streamed "not found" page answers 200 and repeats the address, so the status alone proves nothing.
+  const shows = (page, text, value) => page.status === 200 && !text.includes("NEXT_HTTP_ERROR_FALLBACK") && text.includes(value);
   const board = await api("/api/leaderboard?limit=100");
   check("student is on the leaderboard", board.status === 200 && board.body.rows.some((r) => r.username === alice.username), board.body?.rows?.length);
   for (const path of ["/leaderboard", "/leaderboard/math", `/profile/${alice.username}`]) {
     const page = await fetch(`${SITE}${path}`);
-    check(`${path.replace(alice.username, "<user>")} shows the student`, page.status === 200 && (await page.text()).includes(alice.username), page.status);
+    check(`${path.replace(alice.username, "<user>")} shows the student`, shows(page, await page.text(), alice.username), page.status);
+  }
+
+  // ---- school and city are for signed-in users only ------------------------------------------
+  const place = { school: `School-${run}`, college: `College-${run}`, city: `City-${run}` };
+  await db(`profiles?id=eq.${alice.id}`, { method: "PATCH", body: place });
+  const leaks = (text) => Object.values(place).some((value) => text.includes(value));
+  const guestDb = (path) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: { apikey: ANON_KEY } });
+  for (const column of Object.keys(place)) {
+    const read = await guestDb(`profiles?select=${column}`);
+    const filtered = await guestDb(`profiles?select=id&${column}=eq.${place[column]}`);
+    const joined = await guestDb(`test_sessions?select=id,profiles(${column})`);
+    check(`guest cannot read, filter by or join profiles.${column}`, [read, filtered, joined].every((r) => r.status === 401), [read.status, filtered.status, joined.status]);
+  }
+  const guestBoard = await (await guestDb("leaderboard_global?select=*&limit=1000")).text();
+  check("guest leaderboard has the student without school and city", guestBoard.includes(alice.username) && !leaks(guestBoard));
+  const byCity = await guestDb(`leaderboard_global?select=username&city=ilike.*${place.city}*`);
+  check("guest finds nobody by city", byCity.status === 200 && (await byCity.text()) === "[]", byCity.status);
+  for (const path of [
+    "/", "/leaderboard", "/leaderboard/math", `/profile/${alice.username}`, "/groups", "/friends", "/duels", "/stats", "/sitemap.xml",
+    "/api/leaderboard?limit=100", `/api/leaderboard?scope=city&city=${place.city}`, "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
+  ]) {
+    const page = await fetch(`${SITE}${path}`);
+    const text = await page.text();
+    // The city itself is in the address of the filtered request, never in the answer.
+    check(`guest sees no school or city on ${path.replace(alice.username, "<user>").replace(place.city, "<city>")}`, page.status < 500 && !leaks(text), page.status);
+  }
+  const userDb = (path) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: { apikey: ANON_KEY, authorization: `Bearer ${mallory.token}` } });
+  const seen = await (await userDb(`profiles?select=school,college,city&id=eq.${alice.id}`)).json();
+  check("signed-in user reads school and city as before", JSON.stringify(seen) === JSON.stringify([place]), seen);
+  const userBoard = await api(`/api/leaderboard?scope=city&city=${place.city}`, { token: mallory.token });
+  check("signed-in user filters the leaderboard by city as before", userBoard.body.rows?.length === 1 && userBoard.body.rows[0].school === place.school, userBoard);
+  for (const path of [`/profile/${alice.username}`, "/leaderboard"]) {
+    const page = await fetch(`${SITE}${path}`, { headers: { authorization: `Bearer ${mallory.token}` } });
+    const text = await page.text();
+    check(`signed-in user still sees the school on ${path.replace(alice.username, "<user>")}`, shows(page, text, place.school), page.status);
   }
 
   // ---- anti-cheat --------------------------------------------------------------------------

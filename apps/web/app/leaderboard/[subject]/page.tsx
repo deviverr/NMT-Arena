@@ -45,6 +45,7 @@ export default async function SubjectLeaderboardPage({ params }: { params: Promi
     ? await supabase.from("active_sanctions").select("user_id").in("user_id", base.map((row) => row.id))
     : { data: [] };
   const sanctioned = new Set((sanctions ?? []).map((row) => row.user_id));
+  const { data: auth } = await supabase.auth.getUser();
   const rows = await withNameColors(supabase, base.map((row) => ({ ...row, has_sanction: sanctioned.has(row.id) })));
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
@@ -53,7 +54,7 @@ export default async function SubjectLeaderboardPage({ params }: { params: Promi
         <p className="mt-2 text-muted">XP, зароблений у перевірених тестах з цього предмета.</p>
       </div>
       <LeaderboardFilters selectedSubject={subjectSlug} />
-      <LeaderboardTable initialRows={rows} />
+      <LeaderboardTable initialRows={rows} showSchool={Boolean(auth.user)} />
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { formatXP } from "@/lib/utils";
 import { RankBadge } from "@/components/shared/RankBadge";
 import { SanctionMark, SupporterMark } from "@/components/ui/UserMarks";
 
-export function LeaderboardTable({ initialRows, currentUserId }: { initialRows: LeaderboardRow[]; currentUserId?: string }) {
+export function LeaderboardTable({ initialRows, currentUserId, showSchool }: { initialRows: LeaderboardRow[]; currentUserId?: string; showSchool: boolean }) {
   const [rows, setRows] = useState(initialRows);
   const supabase = useMemo(() => createBrowserSupabase(), []);
 
@@ -72,7 +72,7 @@ export function LeaderboardTable({ initialRows, currentUserId }: { initialRows: 
             <tr>
               <th className="px-4 py-3">#</th>
               <th className="px-4 py-3">Імʼя</th>
-              <th className="px-4 py-3">Школа</th>
+              {showSchool && <th className="px-4 py-3">Школа</th>}
               <th className="px-4 py-3">Ранг</th>
               <th className="px-4 py-3">XP</th>
               <th className="px-4 py-3">Тести</th>
@@ -91,7 +91,7 @@ export function LeaderboardTable({ initialRows, currentUserId }: { initialRows: 
                   </div>
                   <div className="text-sm text-subtle">@{row.username}</div>
                 </td>
-                <td className="px-4 py-4 text-sm">{row.school ?? "Не вказано"}</td>
+                {showSchool && <td className="px-4 py-4 text-sm">{row.school ?? "Не вказано"}</td>}
                 <td className="px-4 py-4"><RankBadge totalXp={row.total_xp} /></td>
                 <td className="px-4 py-4 font-black text-amber-600 dark:text-amber-300">{formatXP(row.total_xp)}</td>
                 <td className="px-4 py-4">{row.tests_completed}</td>

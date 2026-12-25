@@ -367,6 +367,63 @@ select pg_temp.chk('see own shadow ban', 'authenticated', '00000000-0000-4000-a0
 select pg_temp.chk('see own shadow ban flag', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$select 1 from get_my_profile() where shadow_banned$$, 'no_rows');
 update profiles set shadow_banned = false where id = '00000000-0000-4000-a000-00000000000a';
 
+-- ---------------------------------------------------------------------------
+-- School, college and city: signed-in users only (202612250001)
+-- ---------------------------------------------------------------------------
+update profiles set school = 'SECCHKPLACE school', college = 'SECCHKPLACE college', city = 'SECCHKPLACE city', is_banned = false
+where id in ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000b');
+select pg_temp.chk('read profiles.' || col, 'anon', null, format('select %I from profiles', col), 'denied')
+from (values ('school'), ('college'), ('city')) as v(col);
+select pg_temp.chk('filter profiles by ' || col, 'anon', null, format($$select id from profiles where %I like 'SECCHKPLACE%%'$$, col), 'denied')
+from (values ('school'), ('college'), ('city')) as v(col);
+select pg_temp.chk('read school and city in another profile', 'authenticated', '00000000-0000-4000-a000-00000000000a',
+  $$select 1 from profiles where id = '00000000-0000-4000-a000-00000000000b' and school = 'SECCHKPLACE school' and college = 'SECCHKPLACE college' and city = 'SECCHKPLACE city'$$, 'rows');
+select pg_temp.chk('leaderboard shows no school or city', 'anon', null,
+  $$select 1 from leaderboard_global where school is not null or city is not null$$, 'no_rows');
+select pg_temp.chk('leaderboard filter by city finds nothing', 'anon', null,
+  $$select 1 from leaderboard_global where city ilike '%SECCHKPLACE%'$$, 'no_rows');
+select pg_temp.chk('leaderboard still lists the pupils', 'anon', null,
+  $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'rows');
+select pg_temp.chk('leaderboard shows school and city', r, case when r = 'authenticated' then '00000000-0000-4000-a000-00000000000a'::uuid end,
+  $$select 1 from leaderboard_global where username = 'secchk_bob' and school = 'SECCHKPLACE school' and city ilike '%SECCHKPLACE%'$$, 'rows')
+from (values ('authenticated'), ('service_role')) as roles(r);
+
+-- Every table and view a role can read, with every column it can read: where does the marker show up?
+create function pg_temp.places(p_role text) returns text language plpgsql as $$
+declare
+  rel record;
+  hit boolean;
+  hits text[] := '{}';
+begin
+  for rel in
+    select c.relname, string_agg(quote_ident(a.attname), ', ' order by a.attnum) as cols
+    from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p', 'f')
+      and has_column_privilege(p_role, c.oid, a.attnum, 'select')
+    group by c.relname order by c.relname
+  loop
+    execute format('set local role %I', p_role);
+    perform set_config('request.jwt.claims', json_build_object('role', p_role, 'sub',
+      case when p_role = 'authenticated' then '00000000-0000-4000-a000-00000000000a' end)::text, true);
+    execute format('select exists (select 1 from (select %s from public.%I) q where q::text like ''%%SECCHKPLACE%%'')', rel.cols, rel.relname) into hit;
+    reset role;
+    if hit then hits := hits || rel.relname::text; end if;
+  end loop;
+  perform set_config('request.jwt.claims', '', true);
+  return array_to_string(hits, ',');
+end;
+$$;
+select pg_temp.assert('no table or view shows a guest a school or city', pg_temp.places('anon') = '', pg_temp.places('anon'));
+select pg_temp.assert('signed-in users see them where they did', pg_temp.places('authenticated') = 'leaderboard_global,profiles', pg_temp.places('authenticated'));
+select pg_temp.assert('guests can call only harmless functions',
+  coalesce((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')
+              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')), '') = 'kyiv_day_start,kyiv_today,rank_for_xp',
+  (select string_agg(p.proname, ',' order by p.proname) from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'EXECUTE')
+     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')));
+update profiles set is_banned = true where id = '00000000-0000-4000-a000-00000000000b';
+
 -- An old row with a long text must still get XP.
 alter table profiles disable trigger profile_text_guard_trg;
 update profiles set bio = repeat('x', 900) where id = '00000000-0000-4000-a000-00000000000a';
