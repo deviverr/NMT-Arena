@@ -98,6 +98,9 @@ async function handle(message: Message, sender: Browser.runtime.MessageSender): 
       await browser.tabs.create({ url: `${API_URL}/login?source=extension&next=${encodeURIComponent("/profile/me")}${provider}` });
       return { ok: true };
     }
+    case "welcome:open":
+      await browser.tabs.create({ url: `${API_URL}/welcome` });
+      return { ok: true };
     case "dashboard:get":
       if (!isFromExtensionPage(sender)) return { ok: false, reason: "error", message: "bad_sender" };
       return refreshDashboard(Boolean(message.refresh));
@@ -267,6 +270,8 @@ async function startAttempt(message: Extract<Message, { type: "attempt:start" }>
     );
   } catch (error) {
     if (error instanceof HttpError && error.status === 401) return { ok: false, reason: "not_connected" };
+    // The server names the /welcome page when the student has not accepted the rules yet.
+    if (error instanceof HttpError && error.status === 403 && error.message.includes("/welcome")) return { ok: false, reason: "terms" };
     const terminal = error instanceof HttpError && error.status >= 400 && error.status < 500 && error.status !== 429;
     return { ok: false, reason: "error", message: error instanceof Error ? error.message : "error", terminal };
   }

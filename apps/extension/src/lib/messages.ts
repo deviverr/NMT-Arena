@@ -40,6 +40,7 @@ export type Message =
   | { type: "auth:logout" }
   | { type: "status:get"; refreshMe?: boolean }
   | { type: "login:open"; provider?: "google" | "discord" }
+  | { type: "welcome:open" }
   | { type: "dashboard:get"; refresh?: boolean }
   | { type: "fairplay:changed" }
   | { type: "attempt:start"; test_url: string; question_count?: number; title?: string }
@@ -56,7 +57,8 @@ export type Message =
 
 export type AttemptStartReply =
   | { ok: true; attempt_id: string; started_at: number }
-  | { ok: false; reason: "not_connected" | "error"; message?: string; terminal?: boolean };
+  /** `terms`: the student has not accepted the rules on the website yet. */
+  | { ok: false; reason: "not_connected" | "terms" | "error"; message?: string; terminal?: boolean };
 
 export type SubmitReply =
   | { ok: true; result: SubmitResult }

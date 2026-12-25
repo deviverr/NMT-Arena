@@ -245,12 +245,17 @@ export class ArenaHUD {
     this.showAction("Увійди в НМТ Арену, щоб отримати XP за цей тест.", "Увійти", () => this.onLogin());
   }
 
+  showTerms(onOpen: () => void) {
+    this.showAction("Прийми правила НМТ Арени, інакше цей тест не зарахується. Потім повернись на цю сторінку.", "Відкрити правила", onOpen);
+  }
+
   showRetry(message: string, onRetry: () => void) {
     this.showAction(message, "Надіслати ще раз", onRetry);
   }
 
-  showMessage(message: string) {
+  showMessage(message: string, important = false) {
     this.q(".slot")?.replaceChildren(this.el("div", "msg", message));
+    if (important) this.expand();
   }
 
   showResult(result: SubmitResult) {
