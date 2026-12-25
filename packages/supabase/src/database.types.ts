@@ -1994,6 +1994,7 @@ export type Database = {
           city: string | null
           college: string | null
           id: string | null
+          region: string | null
           school: string | null
         }
         Relationships: []
@@ -2281,6 +2282,14 @@ export type Database = {
       request_friend: {
         Args: { p_addressee: string }
         Returns: Json
+      }
+      rotate_group_invite_code: {
+        Args: { p_group_id: string }
+        Returns: string | null
+      }
+      withdraw_group_join_request: {
+        Args: { p_request_id: string }
+        Returns: boolean
       }
       respond_group_join_request: {
         Args: { p_request_id: string; p_action: string }

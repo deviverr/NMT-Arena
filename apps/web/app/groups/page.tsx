@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { CreateGroupForm, JoinGroupForm } from "@/components/groups/GroupForms";
+import { CreateGroupForm, GroupActionButton, JoinGroupForm } from "@/components/groups/GroupForms";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,15 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     .order("member_count", { ascending: false })
     .limit(12);
 
+  let myRequests: { id: string; groups: { name: string } | null }[] = [];
   if (auth.user) {
+    // The name of a private group stays hidden until the owner accepts.
+    const { data: requests } = await supabase
+      .from("group_join_requests")
+      .select("id, groups(name)")
+      .eq("user_id", auth.user.id)
+      .eq("status", "pending");
+    myRequests = (requests ?? []) as unknown as typeof myRequests;
     const { data: memberships } = await supabase
       .from("group_members")
       .select("group_id, groups(id, name, group_type, member_count)")
@@ -56,6 +64,19 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
                   <p className="mt-2 text-muted">{group.member_count ?? 1} учасник(ів)</p>
                 </Link>
               ))}
+            </section>
+          )}
+          {myRequests.length > 0 && (
+            <section className="arena-card">
+              <h2 className="text-2xl font-black">Мої заявки</h2>
+              <ul className="mt-4 space-y-2">
+                {myRequests.map((request) => (
+                  <li key={request.id} className="flex items-center justify-between gap-3 rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
+                    <span className="font-bold">{request.groups?.name ?? "Приватна група"} <span className="text-sm text-muted">чекає на підтвердження</span></span>
+                    <GroupActionButton url="/api/groups/requests" method="DELETE" body={{ request_id: request.id }} label="Скасувати" question="Скасувати заявку на вступ?" />
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
           <section className="grid gap-4 md:grid-cols-2">

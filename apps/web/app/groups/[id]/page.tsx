@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { LeaveGroupButton, RespondGroupRequestButton } from "@/components/groups/GroupForms";
+import { GroupActionButton, LeaveGroupButton, RespondGroupRequestButton } from "@/components/groups/GroupForms";
 import { RankBadge } from "@/components/shared/RankBadge";
 import { SharePanel } from "@/components/invites/SharePanel";
 import { SanctionMark } from "@/components/ui/UserMarks";
@@ -77,6 +77,11 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
               <div className="rounded-2xl bg-arena-50 px-4 py-3 dark:bg-arena-950">
                 <div className="text-xs font-bold uppercase text-accent">Код запрошення</div>
                 <div className="font-mono text-2xl font-black tracking-widest">{inviteCode}</div>
+                {isOwner && (
+                  <div className="mt-2">
+                    <GroupActionButton url={`/api/groups/${group.id}/code`} label="Новий код" question="Створити новий код? Старий код і посилання перестануть працювати." />
+                  </div>
+                )}
               </div>
             )}
             {isMember && <div className="mt-3"><LeaveGroupButton groupId={group.id} /></div>}
@@ -116,6 +121,15 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
               </Link>
               <RankBadge totalXp={m.profiles!.total_xp} />
               <span className="w-20 text-right font-black">{m.profiles!.total_xp} XP</span>
+              {isOwner && m.profiles!.id !== group.owner_id && (
+                <GroupActionButton
+                  url={`/api/groups/${group.id}/members`}
+                  method="DELETE"
+                  body={{ user_id: m.profiles!.id }}
+                  label="Вилучити"
+                  question={`Вилучити ${m.profiles!.display_name ?? m.profiles!.username} з групи? Код запрошення зміниться, а повернутися можна буде лише за твоєю згодою.`}
+                />
+              )}
             </li>
           ))}
         </ol>

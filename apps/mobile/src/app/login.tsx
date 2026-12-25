@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
-import { authErrorMessage, checkPassword, isEmailNotConfirmed, passwordRequirementLabels, ukrainianRegions, validatePassword } from "@nmt-arena/shared";
+import { authErrorMessage, checkPassword, isEmailNotConfirmed, passwordRequirementLabels, validatePassword } from "@nmt-arena/shared";
 import { Captcha, useAuthCapabilities, type CaptchaHandle } from "@/components/captcha";
-import { Button, Card, Checkbox, Input, Notice, Row, Screen, Segmented, Select, Text } from "@/components/ui";
+import { Button, Card, Checkbox, Input, Notice, Row, Screen, Segmented, Text } from "@/components/ui";
 import { api } from "@/lib/api";
 import { goBack, goHome, openExternal, openSitePage } from "@/lib/links";
 import { appleSignInAvailable, authRedirectUrl, signInWithApple, signInWithProvider } from "@/lib/oauth";
@@ -24,8 +24,6 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [region, setRegion] = useState("");
-  const [school, setSchool] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [remoteCheck, setRemoteCheck] = useState<{ name: string; status: "free" | "taken" | "idle" } | null>(null);
   const usernameValid = /^[A-Za-z0-9_]{3,32}$/.test(username);
@@ -89,7 +87,7 @@ export default function LoginScreen() {
           options: {
             captchaToken: token,
             emailRedirectTo: authRedirectUrl(),
-            data: { username, display_name: displayName || username, region: region || null, school: school || null }
+            data: { username, display_name: displayName || username }
           }
         });
         if (result.error) throw result.error;
@@ -191,8 +189,6 @@ export default function LoginScreen() {
               hint={usernameStatus === "free" ? "Нікнейм вільний ✓" : usernameStatus === "checking" ? "Перевіряємо..." : undefined}
             />
             <Input value={displayName} onChangeText={setDisplayName} placeholder="Ім'я для профілю" maxLength={60} />
-            <Select value={region} onChange={setRegion} placeholder="Регіон (необовʼязково)" options={ukrainianRegions.map((r) => ({ value: r, label: r }))} />
-            <Input value={school} onChangeText={setSchool} placeholder="Школа (необов'язково)" maxLength={120} />
             <Card style={{ padding: 12 }}>
               <Text variant="small">
                 НМТ Арена - ігровий сервіс для підготовки до НМТ. Гривеньки - ігрова валюта лише для косметики, без реальної грошової вартості. Заборонено накручування та шахрайство. Покупки неповнолітніми - за згодою батьків.

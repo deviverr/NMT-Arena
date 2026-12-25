@@ -134,7 +134,7 @@ try {
     check(`${path.replace(alice.username, "<user>")} shows the student`, shows(page, await page.text(), alice.username), page.status);
   }
 
-  // ---- school, college, city: same group only; region: signed-in users --------------------------------
+  // ---- school, college, city, region: same group only -----------------------------------------------
   const place = { school: `School-${run}`, college: `College-${run}`, city: `City-${run}`, region: `Region-${run}` };
   await db(`profiles?id=eq.${alice.id}`, { method: "PATCH", body: place });
   const leaks = (text) => Object.values(place).some((value) => text.includes(value));
@@ -153,15 +153,14 @@ try {
   check("guest finds nobody by region", byRegion.status === 200 && (await byRegion.text()) === "[]", byRegion.status);
   for (const path of [
     "/", "/leaderboard", "/leaderboard/math", `/profile/${alice.username}`, "/groups", "/friends", "/duels", "/stats", "/sitemap.xml",
-    "/api/leaderboard?limit=100", `/api/leaderboard?scope=region&region=${place.region}`, "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
+    "/api/leaderboard?limit=100", "/api/live-summary", "/api/me", "/api/profile/export", "/api/extension/dashboard", `/api/og/${alice.username}`
   ]) {
     const page = await fetch(`${SITE}${path}`);
     const text = (await page.text()) + (await (await fetch(`${SITE}${path}`, { headers: { rsc: "1" } })).text());
-    check(`guest sees no school or city on ${path.replace(alice.username, "<user>").replace(place.region, "<region>")}`, page.status < 500 && !leaks(text), page.status);
+    check(`guest sees no school or city on ${path.replace(alice.username, "<user>")}`, page.status < 500 && !leaks(text), page.status);
   }
-  const { region, ...hidden } = place;
   const as = (user, path) => http(`${SUPABASE_URL}/rest/v1/${path}`, { token: user.token, headers: { apikey: ANON_KEY } });
-  const leaksHidden = (value) => Object.values(hidden).some((v) => JSON.stringify(value).includes(v));
+  const leaksHidden = (value) => Object.values(place).some((v) => JSON.stringify(value).includes(v));
   const page = async (user, path, headers = {}) => {
     const response = await fetch(`${SITE}${path}`, { headers: { authorization: `Bearer ${user.token}`, ...headers } });
     return { response, text: await response.text() };
@@ -169,7 +168,7 @@ try {
   /** Everything a signed-in user can ask for about alice, except the address of the request itself. */
   const collects = async (user) => {
     const found = [];
-    for (const column of Object.keys(hidden)) {
+    for (const column of Object.keys(place)) {
       for (const path of [`profiles?select=${column}`, `profiles?select=id&${column}=eq.${place[column]}`, `profiles?select=id&order=${column}`, `test_sessions?select=id,profiles(${column})`, `group_members?select=user_id,profiles(${column})`]) {
         if ((await as(user, path)).status !== 403) found.push(path);
       }
@@ -191,33 +190,78 @@ try {
   const group = await api("/api/groups", { method: "POST", token: alice.token, body: { name: `E2E ${run}`, group_type: "school_class", privacy: "public", join_mode: "approval" } });
   const groupId = group.body.id;
   check("student creates a group", group.status === 200 && Boolean(groupId && group.body.invite_code), group);
-  const own = await as(alice, "profile_places?select=school,college,city");
-  check("own school and city are there", JSON.stringify(own.body) === JSON.stringify([hidden]), own);
+  const own = await as(alice, "profile_places?select=school,college,city,region");
+  check("own school and city are there", JSON.stringify(own.body) === JSON.stringify([place]), own);
   const mine = await page(alice, `/profile/${alice.username}`);
   check("own profile page shows them", shows(mine.response, mine.text, place.school) && mine.text.includes(place.city), mine.response.status);
   const exported = await page(alice, "/api/profile/export");
   check("own export has them", exported.response.status === 200 && Object.values(place).every((v) => exported.text.includes(v)), exported.response.status);
   const edited = await api("/api/profile", { method: "PATCH", token: alice.token, headers: { origin: SITE }, body: { college: place.college } });
   check("own profile can be edited", edited.status === 200, edited);
-  const seen = await as(mallory, `profiles?select=region&id=eq.${alice.id}`);
-  check("signed-in user reads the region", seen.body?.[0]?.region === region, seen);
-  const byRegionUser = await api(`/api/leaderboard?scope=region&region=${region}`, { token: mallory.token });
-  check("signed-in user filters the leaderboard by region", byRegionUser.body.rows?.length === 1, byRegionUser);
+  const byRegionUser = await api(`/api/leaderboard?scope=region&region=${place.region}`, { token: mallory.token });
+  check("the leaderboard has no region filter", byRegionUser.status === 400, byRegionUser);
 
   const stranger = await collects(mallory);
-  check("a stranger gets no school, college or city anywhere", stranger.length === 0, stranger);
+  check("a stranger gets no school, college, city or region anywhere", stranger.length === 0, stranger);
   const asked = await api("/api/groups/join", { method: "POST", token: mallory.token, body: { invite_code: group.body.invite_code } });
   const waiting = await collects(mallory);
   check("nor does a pupil whose join request is pending", asked.body.pending === true && waiting.length === 0, { asked, waiting });
   const request = (await as(alice, `group_join_requests?select=id&group_id=eq.${groupId}`)).body[0];
   const accepted = await api("/api/groups/requests", { method: "PATCH", token: alice.token, body: { request_id: request?.id, action: "accept" } });
-  const mate = await as(mallory, `profile_places?select=school,college,city&id=eq.${alice.id}`);
-  check("a member of the same group does", accepted.status === 200 && JSON.stringify(mate.body) === JSON.stringify([hidden]), { accepted, mate });
+  const mate = await as(mallory, `profile_places?select=school,college,city,region&id=eq.${alice.id}`);
+  check("a member of the same group does", accepted.status === 200 && JSON.stringify(mate.body) === JSON.stringify([place]), { accepted, mate });
   const matePage = await page(mallory, `/profile/${alice.username}`);
   check("also on the profile page", shows(matePage.response, matePage.text, place.school) && matePage.text.includes(place.city), matePage.response.status);
   await api(`/api/groups/${groupId}/leave`, { method: "POST", token: mallory.token });
   const former = await collects(mallory);
   check("a former member no longer does", former.length === 0, former);
+
+  // ---- coming back to a group -----------------------------------------------------------------------
+  const act = (user, method, path, body = {}) => api(`/api/groups${path}`, { method, token: user.token, body });
+  const isMember = async (user, id = groupId) => (await db(`group_members?select=user_id&group_id=eq.${id}&user_id=eq.${user.id}`)).body.length === 1;
+  const codeOf = async (id = groupId) => (await db(`groups?select=invite_code&id=eq.${id}`)).body[0].invite_code;
+  const answer = (action) => act(alice, "PATCH", "/requests", { request_id: request.id, action });
+  check("an old request cannot bring a pupil back", (await answer("accept")).status === 409 && !(await isMember(mallory)));
+  const askAgain = () => act(mallory, "POST", "/join", { invite_code: group.body.invite_code });
+  check("the pupil can ask again", (await askAgain()).body.pending === true);
+  check("the own request is on the groups page", (await page(mallory, "/groups")).text.includes("Мої заявки"));
+  check("somebody else cannot withdraw it", (await act(alice, "DELETE", "/requests", { request_id: request.id })).status === 409);
+  check("the pupil can", (await act(mallory, "DELETE", "/requests", { request_id: request.id })).status === 200 && !(await page(mallory, "/groups")).text.includes("Мої заявки"));
+  check("and then it cannot be accepted", (await answer("accept")).status === 409 && !(await isMember(mallory)));
+  await askAgain();
+  const both = await Promise.all([answer("accept"), act(mallory, "DELETE", "/requests", { request_id: request.id })]);
+  check("accepting and withdrawing at once: one wins", both.map((r) => r.status).sort().join() === "200,409" && (await isMember(mallory)) === (both[0].status === 200), both);
+  if (both[0].status !== 200) { await askAgain(); await answer("accept"); }
+
+  const ownerPage = (await page(alice, `/groups/${groupId}`)).text;
+  const memberPage = (await page(mallory, `/groups/${groupId}`)).text;
+  check("only the owner has the buttons", ["Новий код", "Вилучити"].every((t) => ownerPage.includes(t) && !memberPage.includes(t)) && memberPage.includes(group.body.invite_code));
+  check("a member cannot change the code or remove anybody",
+    (await act(mallory, "POST", `/${groupId}/code`)).status === 403 && (await act(mallory, "DELETE", `/${groupId}/members`, { user_id: alice.id })).status === 404 && (await isMember(alice)) && (await codeOf()) === group.body.invite_code);
+  const renewed = await act(alice, "POST", `/${groupId}/code`);
+  check("the owner gets a new code", renewed.status === 200 && renewed.body.invite_code === (await codeOf()) && renewed.body.invite_code !== group.body.invite_code, renewed);
+  const removed = await act(alice, "DELETE", `/${groupId}/members`, { user_id: mallory.id });
+  check("a removal changes the code again", removed.status === 200 && !(await isMember(mallory)) && (await codeOf()) !== renewed.body.invite_code, removed);
+  check("old codes find nothing", (await askAgain()).status === 404 && (await act(mallory, "POST", "/join", { invite_code: renewed.body.invite_code })).status === 404);
+  const gone = await collects(mallory);
+  check("a removed member sees none of it", gone.length === 0, gone);
+
+  const judy = await signUp("judy");
+  const open = await act(alice, "POST", "", { name: `E2E open ${run}`, privacy: "public", join_mode: "invite_code" });
+  const openJoin = await act(judy, "POST", "/join", { invite_code: open.body.invite_code });
+  check("by code, at once still works", openJoin.status === 200 && !openJoin.body.pending && (await isMember(judy, open.body.id)), openJoin);
+  await act(alice, "DELETE", `/${open.body.id}/members`, { user_id: judy.id });
+  const back = await act(judy, "POST", "/join", { invite_code: await codeOf(open.body.id) });
+  check("but a removed member has to ask", back.body.pending === true && !(await isMember(judy, open.body.id)), back);
+  const plain = await act(alice, "POST", "", { name: `E2E plain ${run}` });
+  check("a new group asks the owner by default", (await db(`groups?select=join_mode&id=eq.${plain.body.id}`)).body[0]?.join_mode === "approval", plain);
+
+  // ---- sign-up without school and region; an older client still sends them ----------------------------
+  const olga = await signUp("olga", { data: { username: `e2e_olga_${run}`, school: `Old-${run}`, region: `Oldregion-${run}` } });
+  const [stored0] = (await db(`profiles?select=school,region&id=eq.${olga.id}`)).body;
+  const account = await http(`${SUPABASE_URL}/auth/v1/user`, { token: olga.token, headers: { apikey: ANON_KEY } });
+  check("an older client can still sign up", stored0.school === `Old-${run}` && stored0.region === `Oldregion-${run}`, stored0);
+  check("the account itself keeps no copy", account.status === 200 && account.body.user_metadata?.username === olga.username && !JSON.stringify(account.body).includes(`Old-${run}`) && !JSON.stringify(account.body).includes("Oldregion"), account);
 
   // ---- anti-cheat --------------------------------------------------------------------------
   const resent = await submit(alice, first.body.attempt_id, { score: QUESTIONS });

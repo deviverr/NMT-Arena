@@ -50,6 +50,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
               <li>✅ Розширення читає лише сторінки тестів на zno.osvita.ua.</li>
               <li>✅ Ми не продаємо дані.</li>
               <li>✅ Акаунт і всі дані можна експортувати або видалити в налаштуваннях.</li>
+              <li>✏️ Школу, місто й область можна додати пізніше у своєму профілі. Їх бачать лише учасники твоїх груп.</li>
             </ul>
             <div className="mt-6"><ConsentForm next={next} chooseUsername={chooseUsername} /></div>
           </>

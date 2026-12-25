@@ -33,6 +33,7 @@ async function loadGroup(id: string, userId: string | null) {
     group,
     members,
     isMember,
+    isOwner,
     isAdmin,
     inviteCode: (code.data as string | null) ?? null,
     report: (report.data ?? []) as ReportRow[],
@@ -63,6 +64,9 @@ export default function GroupScreen() {
     }
   }
 
+  const confirm = (title: string, text: string, button: string, key: string, action: () => Promise<unknown>) =>
+    Alert.alert(title, text, [{ text: "Скасувати", style: "cancel" }, { text: button, style: "destructive", onPress: () => void run(key, action) }]);
+
   if (loading && !data) return <Loading />;
   if (error && !data) return <Screen><ErrorBox message={error} onRetry={refresh} /></Screen>;
   if (!data) return <Screen><Empty icon="school-outline" title="Групу не знайдено" /></Screen>;
@@ -80,6 +84,7 @@ export default function GroupScreen() {
             <Text variant="label">Код запрошення</Text>
             <Text variant="title" selectable style={{ letterSpacing: 4, fontFamily: "Menlo" }}>{data.inviteCode}</Text>
             <Button title="Поділитися" icon="share-outline" variant="ghost" small onPress={() => void Share.share({ message: `Приєднуйся до групи «${g.name}» у НМТ Арені: ${siteUrl(`/groups?code=${data.inviteCode}`)} (код ${data.inviteCode})` })} />
+            {data.isOwner ? <Button title="Новий код" variant="ghost" small busy={busy === "code"} onPress={() => confirm("Створити новий код?", "Старий код і посилання перестануть працювати.", "Створити", "code", () => api(`/api/groups/${g.id}/code`, { body: {} }))} /> : null}
           </Card>
         ) : null}
         {data.isMember ? (
@@ -119,7 +124,14 @@ export default function GroupScreen() {
           left={<Text variant="h3" style={{ width: 28, textAlign: "center" }} color={c.accent}>{i + 1}</Text>}
           title={`${m.profiles!.display_name ?? m.profiles!.username}${data.sanctioned.has(m.profiles!.id) ? " 🤖" : ""}${m.role === "owner" ? " · власник" : ""}`}
           subtitle={rankLabel(m.profiles!.total_xp)}
-          right={<Text style={{ fontWeight: "900" }}>{fmt(m.profiles!.total_xp)} XP</Text>}
+          right={
+            <Row gap={8}>
+              <Text style={{ fontWeight: "900" }}>{fmt(m.profiles!.total_xp)} XP</Text>
+              {data.isOwner && m.profiles!.id !== g.owner_id ? (
+                <Button title="Вилучити" small variant="secondary" busy={busy === m.profiles!.id} onPress={() => confirm(`Вилучити ${m.profiles!.display_name ?? m.profiles!.username}?`, "Код запрошення зміниться, а повернутися можна буде лише за твоєю згодою.", "Вилучити", m.profiles!.id, () => api(`/api/groups/${g.id}/members`, { method: "DELETE", body: { user_id: m.profiles!.id } }))} />
+              ) : null}
+            </Row>
+          }
           onPress={() => router.push(`/profile/${m.profiles!.username}`)}
         />
       ))}

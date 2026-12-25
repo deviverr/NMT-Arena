@@ -31,7 +31,6 @@ export default async function SubjectLeaderboardPage({ params }: { params: Promi
           current_rank: row.current_rank,
           current_streak: 0,
           tests_completed: row.tests_in_subject,
-          region: null,
           global_rank: row.subject_rank,
           is_supporter: row.is_supporter
         },
