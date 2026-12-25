@@ -392,6 +392,9 @@ select pg_temp.chk('leaderboard shows the region', 'authenticated', '00000000-00
 select pg_temp.chk('leaderboard hides the region', 'anon', null, $$select 1 from leaderboard_global where region is not null$$, 'no_rows');
 select pg_temp.chk('leaderboard still lists the pupils', 'anon', null, $$select 1 from leaderboard_global where username = 'secchk_bob'$$, 'rows');
 
+select pg_temp.assert('profile_places keeps the filters of a request away from hidden rows',
+  (select pg_get_viewdef(oid) ilike '%as materialized%' and 'security_barrier=true' = any(reloptions) from pg_class where oid = 'public.profile_places'::regclass));
+
 -- Every table and view alice or a guest can read, with every column: where does a marker show up?
 create function pg_temp.places(p_role text, p_marker text) returns text language plpgsql as $$
 declare

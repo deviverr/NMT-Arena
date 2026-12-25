@@ -179,7 +179,12 @@ try {
     }
     for (const path of ["profile_places?select=*", "leaderboard_global?select=*&limit=1000", "rpc/get_my_profile"]) if (leaksHidden((await as(user, path)).body)) found.push(path);
     for (const path of [`/profile/${alice.username}`, "/leaderboard", "/leaderboard/math", "/groups", `/groups/${groupId}`, "/friends", "/duels", "/stats", "/api/leaderboard?limit=100", "/api/me", "/api/extension/dashboard", "/api/profile/export"]) {
-      for (const headers of [{}, { rsc: "1" }]) if (leaksHidden((await page(user, path, headers)).text)) found.push(path);
+      for (const headers of [{}, { rsc: "1" }]) {
+        const { response, text } = await page(user, path, headers);
+        const opened = response.status === 200 && !text.includes("NEXT_HTTP_ERROR_FALLBACK");
+        if (!opened && !(path === "/api/profile/export" && response.status === 429)) found.push(`${path} did not open: ${response.status}`);
+        if (leaksHidden(text)) found.push(path);
+      }
     }
     return found;
   };

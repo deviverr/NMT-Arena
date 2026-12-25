@@ -93,7 +93,7 @@ XP та ранги — від Школяра до «200 з Усього». Ко�
 NMT Arena turns preparation for Ukraine's national multi-subject test (NMT) into a game. Take the free practice tests on zno.osvita.ua as usual — the extension records your result on your nmt-arena.fun profile.
 
 • XP for every completed test, streaks, badges and ranks
-• Leaderboards by country, region, city and friends
+• Leaderboards overall and by subject
 • On-page panel: timer and fair-play indicator
 • Optional fair-play mode: the extension only checks whether AI-service tabs are open during a test and never reads their content
 
