@@ -9,7 +9,8 @@ import { Reveal } from "@/components/shared/Reveal";
 
 export const metadata: Metadata = {
   title: "Статистика",
-  description: "Статистика НМТ Арени: скільки гравців, пройдених тестів і отриманих бейджів, а також твій особистий прогрес."
+  description: "Статистика НМТ Арени: скільки гравців, пройдених тестів і отриманих бейджів, а також твій особистий прогрес.",
+  alternates: { canonical: "/stats" }
 };
 
 export const dynamic = "force-dynamic";

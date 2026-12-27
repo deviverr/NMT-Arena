@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Магазин",
-  description: "Рамки аватара, теми HUD, кольори ніку та значки за гривеньки ₴."
+  description: "Рамки аватара, теми HUD, кольори ніку та значки за гривеньки ₴.",
+  alternates: { canonical: "/shop" }
 };
 
 

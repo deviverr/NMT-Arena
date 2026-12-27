@@ -7,7 +7,8 @@ import { Reveal } from "@/components/shared/Reveal";
 
 export const metadata: Metadata = {
   title: "Бейджі",
-  description: "Повна колекція бейджів НМТ Арени - за стріки, нічні сесії, ідеальні результати та рідкісні досягнення."
+  description: "Повна колекція бейджів НМТ Арени - за стріки, нічні сесії, ідеальні результати та рідкісні досягнення.",
+  alternates: { canonical: "/badges" }
 };
 
 export const dynamic = "force-dynamic";

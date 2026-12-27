@@ -1,9 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, Download, ShieldCheck } from "lucide-react";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 // Set once the extension is published (see .env.production.example).
 const chromeStoreUrl = process.env.NEXT_PUBLIC_CHROME_STORE_URL || null;
+
+export const metadata: Metadata = {
+  title: "Встановлення розширення",
+  description: "Як встановити розширення НМТ Арена, підключити акаунт і отримувати XP за тести НМТ на zno.osvita.ua.",
+  alternates: { canonical: "/install" }
+};
 
 export default async function InstallPage({ searchParams }: { searchParams: Promise<{ connected?: string }> }) {
   const params = await searchParams;

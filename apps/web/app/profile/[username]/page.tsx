@@ -21,12 +21,15 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
     .select("username, display_name, total_xp, tests_completed")
     .eq("username", username)
     .single();
-  if (!profile) return { title: "Профіль" };
+  // Many pupils are minors: the page opens by its link, but search engines are asked not to list it.
+  const robots = { index: false, follow: true };
+  if (!profile) return { title: "Профіль", robots };
   const name = profile.display_name ?? profile.username;
   const description = `${name} (@${profile.username}) на НМТ Арені: ${rankLabel(profile.total_xp)}, ${profile.total_xp.toLocaleString("uk-UA")} XP, ${profile.tests_completed} тестів.`;
   return {
     title: `${name} (@${profile.username})`,
     description,
+    robots,
     alternates: { canonical: `/profile/${profile.username}` },
     openGraph: {
       title: `${name} - НМТ Арена`,

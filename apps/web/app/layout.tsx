@@ -30,15 +30,7 @@ export const metadata: Metadata = {
     "НМТ", "НМТ Арена", "підготовка до НМТ", "ЗНО", "тести НМТ", "лідерборд НМТ",
     "NMT Arena", "NMT prep", "Ukrainian national test", "ЗНО підготовка"
   ],
-  alternates: {
-    canonical: "/",
-    languages: {
-      "uk-UA": "/",
-      "en": "/?lang=en",
-      "ru": "/?lang=ru",
-      "x-default": "/"
-    }
-  },
+  // No canonical address here: pages without their own would inherit it and call themselves copies of the home page.
   robots: { index: true, follow: true },
   openGraph: {
     type: "website",

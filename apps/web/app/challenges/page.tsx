@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Виклики та квести",
+  description: "Щоденний виклик і тижневі квести для підготовки до НМТ: проходь тести з потрібного предмета й отримуй бонусний XP.",
+  alternates: { canonical: "/challenges" }
+};
 
 function mondayOf(date: Date) {
   const d = new Date(date);

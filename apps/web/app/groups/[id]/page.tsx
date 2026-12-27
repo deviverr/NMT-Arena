@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -8,6 +9,7 @@ import { SanctionMark } from "@/components/ui/UserMarks";
 import { getSiteOrigin } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Група", robots: { index: false, follow: true } };
 
 type MemberRow = {
   role: string | null;
