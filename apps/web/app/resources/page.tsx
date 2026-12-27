@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, Clock, ExternalLink, Flame, Puzzle, Trophy } from "lucide-react";
 import { Disclaimer } from "@/components/resources/GuideLayout";
-import { GROUP_LABELS, GUIDES, RESOURCES_UPDATED, RESOURCES_UPDATED_ISO, SITE, type GuideGroup } from "@/components/resources/guides";
+import { PageSpot } from "@/components/spots/PageSpot";
+import { GROUP_LABELS, GUIDES, NMT2027_UPDATED, RESOURCES_UPDATED, RESOURCES_UPDATED_ISO, SITE, type GuideGroup } from "@/components/resources/guides";
 import { KeyFacts } from "@/components/resources/ui";
 
 export const metadata: Metadata = {
@@ -15,7 +16,8 @@ export const metadata: Metadata = {
     description: "Гайди про НМТ: формат, реєстрація, дати, бали, плани підготовки та вступ.",
     url: `${SITE}/resources`,
     siteName: "НМТ Арена",
-    locale: "uk_UA"
+    locale: "uk_UA",
+    images: ["/share.png"]
   }
 };
 
@@ -73,7 +75,7 @@ export default function ResourcesPage() {
             Статус НМТ-2027
           </h2>
           <p className="mt-2 text-fg/85">
-            Станом на {RESOURCES_UPDATED} <b>календар НМТ-2027 ще не затверджено</b>, а правила вступу-2027 ухвалюють. Для орієнтиру: у 2026 році реєстрація тривала 5 березня — 2 квітня, основні сесії — 20 травня — 25 червня.
+            Станом на {NMT2027_UPDATED} <b>календар НМТ-2027 ще не затверджено</b>, а правила вступу-2027 ухвалюють. Для орієнтиру: у 2026 році реєстрація тривала 5 березня — 2 квітня, основні сесії — 20 травня — 25 червня.
           </p>
           <Link href="/resources/dates-2027" className="mt-3 inline-flex items-center gap-1 font-bold text-accent underline underline-offset-2">
             Що відомо зараз <ArrowRight className="size-4" aria-hidden />
@@ -166,6 +168,8 @@ export default function ResourcesPage() {
           Усі корисні посилання <ArrowRight className="size-4" aria-hidden />
         </Link>
       </section>
+
+      <PageSpot place="resources" />
 
       <Disclaimer />
     </div>

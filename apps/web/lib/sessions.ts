@@ -1,9 +1,9 @@
 import {
-  INTEGRITY_MESSAGES_UA,
   badges,
   calculateCoinBonus,
   calculateXP,
   dynamicMinSeconds,
+  integrityMessage,
   getLevel,
   isDynamicTestKey,
   parseTestKey,
@@ -410,6 +410,7 @@ async function scoreAndStore(
     minSeconds,
     integrityScore: verdict.score,
     overlapping,
+    reasons,
     onZeroXp: () => markXpDone(service, session.id, integrityJson)
   });
   await markApplied(service, session.id, integrityJson);
@@ -518,6 +519,7 @@ async function finishInterrupted(service: ServiceClient, userId: string, session
     minSeconds: dynamic ? dynamicMinSeconds(row.total_questions) : defaultMinSeconds(row.total_questions),
     integrityScore: Number(row.integrity_score ?? 0),
     overlapping: false,
+    reasons: saved.reasons ?? [],
     onZeroXp: () => markXpDone(service, sessionId, saved)
   });
   await markApplied(service, sessionId, saved);
@@ -559,7 +561,7 @@ async function savedResult(service: ServiceClient, userId: string, sessionId: st
       integrity: {
         status,
         score: Math.round(Number(session.data!.integrity_score ?? 0)),
-        message: saved.reasons?.includes("overlapping_attempts") ? OVERLAP_MESSAGE_UA : INTEGRITY_MESSAGES_UA[status],
+        message: saved.reasons?.includes("overlapping_attempts") ? OVERLAP_MESSAGE_UA : integrityMessage(status, saved.reasons),
         sanction_until: sanctions.data?.[0]?.expires_at ?? null
       },
       profile: { ...profile.data!, coin_balance: coinBalance }
@@ -622,6 +624,7 @@ type SideEffectInput = {
   minSeconds: number;
   integrityScore: number;
   overlapping: boolean;
+  reasons: string[];
   onZeroXp: () => Promise<void>;
 };
 
@@ -753,7 +756,7 @@ async function applySideEffects(service: ServiceClient, input: SideEffectInput):
       integrity: {
         status,
         score: input.integrityScore,
-        message: input.overlapping ? OVERLAP_MESSAGE_UA : INTEGRITY_MESSAGES_UA[status],
+        message: input.overlapping ? OVERLAP_MESSAGE_UA : integrityMessage(status, input.reasons),
         sanction_until: input.sanctionUntil
       },
       profile: { ...finalProfile, coin_balance: coinBalance }

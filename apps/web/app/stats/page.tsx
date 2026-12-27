@@ -4,6 +4,7 @@ import { badges, subjects, getLevel, levelProgress } from "@nmt-arena/shared";
 import { Award, Flame, Target, TrendingUp, Trophy, Users } from "lucide-react";
 import { createServerSupabase, createServiceSupabase } from "@/lib/supabase/server";
 import { XPBar } from "@/components/shared/XPBar";
+import { PageSpot } from "@/components/spots/PageSpot";
 import { Reveal } from "@/components/shared/Reveal";
 
 export const metadata: Metadata = {
@@ -185,6 +186,8 @@ export default async function StatsPage() {
           <Link href="/badges" className="arena-button-secondary mt-5">Усі бейджі</Link>
         </Reveal>
       </section>
+
+      <PageSpot place="stats" />
     </div>
   );
 }

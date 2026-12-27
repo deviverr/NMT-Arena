@@ -41,7 +41,7 @@ export default async function InstallPage({ searchParams }: { searchParams: Prom
         <ShieldCheck className="size-8 text-accent" aria-hidden />
         <h2 className="mt-3 text-2xl font-black">Приватність</h2>
         <p className="mt-2 text-muted">Розширення надсилає лише результат, предмет, час проходження, URL тесту і технічні ознаки для захисту від нечесної гри. Вміст інших сайтів не читається.</p>
-        <p className="mt-2 text-sm text-subtle">На сайті за вашою згодою працює знеособлена аналітика, неперсоналізована реклама та оплати (LiqPay). Деталі - у <a className="underline" href="/privacy-policy">Політиці конфіденційності</a>.</p>
+        <p className="mt-2 text-sm text-subtle">На сайті є позначена неперсоналізована реклама, а аналітика й реклама Google на сторінках працюють лише за вашою згодою. Деталі - у <a className="underline" href="/privacy-policy">Політиці конфіденційності</a>.</p>
       </div>
     </div>
   );

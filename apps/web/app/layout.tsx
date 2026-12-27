@@ -12,6 +12,8 @@ const nunito = Nunito({ subsets: ["cyrillic", "latin"], variable: "--font-nunito
 
 const adsenseClient = process.env.NEXT_PUBLIC_ADSENSE_CLIENT;
 
+const SHARE_IMAGE = { url: "/share.png", width: 1200, height: 630, alt: "НМТ Арена — готуйся до НМТ у форматі гри" };
+
 export const metadata: Metadata = {
   // AdSense site verification (the ad script itself only loads where rewarded ads are offered).
   ...(adsenseClient ? { other: { "google-adsense-account": adsenseClient } } : {}),
@@ -44,12 +46,14 @@ export const metadata: Metadata = {
     description: "Гейміфікована підготовка до НМТ: XP, ранги, бейджі, лідерборд і дуелі з друзями.",
     url: "https://nmt-arena.fun",
     siteName: "НМТ Арена",
-    locale: "uk_UA"
+    locale: "uk_UA",
+    images: [SHARE_IMAGE]
   },
   twitter: {
     card: "summary_large_image",
     title: "НМТ Арена",
-    description: "Гейміфікована підготовка до НМТ."
+    description: "Гейміфікована підготовка до НМТ.",
+    images: [SHARE_IMAGE]
   }
 };
 

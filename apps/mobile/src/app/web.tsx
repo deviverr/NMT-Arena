@@ -23,6 +23,8 @@ export default function WebPage() {
       <Stack.Screen options={{ title: title ?? pageTitle }} />
       <WebView
         source={{ uri: `${config.apiUrl}${safePath}` }}
+        // The site leaves out ads when it sees this name.
+        applicationNameForUserAgent="NMTArenaApp"
         onShouldStartLoadWithRequest={(req) => {
           let url: URL;
           try {

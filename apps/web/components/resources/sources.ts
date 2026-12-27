@@ -117,6 +117,11 @@ export const SOURCES = {
     url: "https://osvita.ua/test/registration/97652/",
     publisher: "Освіта.ua (12.08.2026)"
   },
+  osvitaModel2027: {
+    label: "Рада пішла на канікули, не визначивши модель НМТ-2027",
+    url: "https://osvita.ua/test/98470/",
+    publisher: "Освіта.ua (23.12.2026)"
+  },
   tv24_2027: {
     label: "НМТ-2027: коли стане відомо, як і коли складатимемо тест",
     url: "https://24tv.ua/education/nmt-2027-koli-chekati-ofitsiynoyi-informatsiyi-shho-vidomo_n3135104",

@@ -325,6 +325,7 @@ services:
       # true only while testing with LiqPay sandbox keys (sandbox payments then count as paid).
       LIQPAY_SANDBOX: ${LIQPAY_SANDBOX:-false}
       ADS_SSV_SECRET: ${ADS_SSV_SECRET:-}
+      ADSENSE_DISPLAY_SLOT: ${ADSENSE_DISPLAY_SLOT:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-НМТ Арена <noreply@nmt-arena.fun>}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}

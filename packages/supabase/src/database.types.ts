@@ -1357,6 +1357,61 @@ export type Database = {
         }
         Relationships: []
       }
+      site_spots: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string | null
+          cta: string
+          ends_at: string | null
+          id: string
+          image: string | null
+          is_active: boolean
+          places: string[]
+          starts_at: string
+          title: string
+          updated_at: string
+          url: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          cta?: string
+          ends_at?: string | null
+          id?: string
+          image?: string | null
+          is_active?: boolean
+          places: string[]
+          starts_at?: string
+          title: string
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          cta?: string
+          ends_at?: string | null
+          id?: string
+          image?: string | null
+          is_active?: boolean
+          places?: string[]
+          starts_at?: string
+          title?: string
+          updated_at?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_spots_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subjects: {
         Row: {
           color: string

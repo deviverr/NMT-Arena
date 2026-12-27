@@ -7,7 +7,7 @@ app dir `/home/deploy/nmt-arena`, compose project `nmt-arena` (`docker-compose.p
 
 - [ ] `pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test && pnpm build:web`
 - [ ] `docker build -f apps/web/Dockerfile .` succeeds; CI green.
-- [ ] `TERMS_VERSION` in `packages/shared` = version shown on `/terms` (currently `2026-09-27`).
+- [ ] `TERMS_VERSION` in `packages/shared` = version shown on `/terms` (currently `2026-12-27`).
       Bumping it makes every user re-accept on `/welcome`.
 - [ ] New migrations are forward-only, later timestamps than the last applied one.
 - [ ] `deploy/.env.production` exists (`deploy/generate-secrets.sh`, or `--update` to add new keys),

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ChevronRight, Clock, ExternalLink, RefreshCw } from "lucide-react";
 import { GUIDES, RESOURCES_UPDATED, RESOURCES_UPDATED_ISO, SITE, getGuide, type Guide } from "@/components/resources/guides";
+import { PageSpot } from "@/components/spots/PageSpot";
 import { SOURCES, type SourceKey } from "@/components/resources/sources";
 import { GUIDE_PROSE } from "@/components/resources/ui";
 
@@ -16,7 +17,7 @@ export function guideMetadata(slug: string): Metadata {
     title: guide.title,
     description: guide.description,
     alternates: { canonical: path },
-    openGraph: { type: "article", title: guide.title, description: guide.description, url: `${SITE}${path}`, siteName: "НМТ Арена", locale: "uk_UA" }
+    openGraph: { type: "article", title: guide.title, description: guide.description, url: `${SITE}${path}`, siteName: "НМТ Арена", locale: "uk_UA", images: ["/share.png"] }
   };
 }
 
@@ -30,7 +31,7 @@ function jsonLd(guide: Guide, faq?: GuideFaq[]) {
       inLanguage: "uk",
       url,
       mainEntityOfPage: url,
-      dateModified: RESOURCES_UPDATED_ISO,
+      dateModified: guide.updated?.iso ?? RESOURCES_UPDATED_ISO,
       author: { "@type": "Organization", name: "НМТ Арена", url: SITE },
       publisher: { "@type": "Organization", name: "НМТ Арена", url: SITE, logo: { "@type": "ImageObject", url: `${SITE}/favicon-96x96.png` } }
     },
@@ -127,7 +128,7 @@ export function GuideLayout({
             <p className="mt-4 flex flex-wrap gap-2 text-xs font-bold">
               <span className="arena-chip">
                 <RefreshCw className="size-3" aria-hidden />
-                Оновлено: {RESOURCES_UPDATED}
+                Оновлено: {guide.updated?.date ?? RESOURCES_UPDATED}
               </span>
               <span className="arena-chip">
                 <Clock className="size-3" aria-hidden />
@@ -166,7 +167,7 @@ export function GuideLayout({
             <h2 id="sources-h" className="text-lg font-black text-fg">
               Джерела
             </h2>
-            <p className="mt-1 text-sm text-muted">Перевірено {RESOURCES_UPDATED}. Дати й правила можуть змінитися — звіряйся з офіційними сайтами.</p>
+            <p className="mt-1 text-sm text-muted">Перевірено {guide.updated?.date ?? RESOURCES_UPDATED}. Дати й правила можуть змінитися — звіряйся з офіційними сайтами.</p>
             <ul className="mt-3 space-y-1.5 text-sm">
               {sources.map((key) => {
                 const src = SOURCES[key];
@@ -185,6 +186,8 @@ export function GuideLayout({
               })}
             </ul>
           </section>
+
+          <PageSpot place="resources" />
 
           <Disclaimer />
 

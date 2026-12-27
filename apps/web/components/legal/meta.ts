@@ -2,7 +2,7 @@
 // also checked by the consent API); re-exported here for the legal pages.
 export { TERMS_VERSION } from "@nmt-arena/shared";
 
-export const LEGAL_UPDATED = "27 вересня 2026 року";
+export const LEGAL_UPDATED = "27 грудня 2026 року";
 export const SUPPORT_EMAIL = "support@nmt-arena.fun";
 export const PRIVACY_EMAIL = "support@nmt-arena.fun";
 export const KOFI_URL = "https://ko-fi.com/deviver";

@@ -4,6 +4,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import { ModerationActions } from "@/components/admin/ModerationActions";
 import { ReleaseResetActions } from "@/components/admin/ReleaseResetActions";
 import { PromoCodeManager } from "@/components/admin/PromoCodeManager";
+import { SpotManager } from "@/components/admin/SpotManager";
 import { SeasonManager } from "@/components/admin/SeasonManager";
 import { ReviewButtons, UserAdminActions } from "@/components/admin/IntegrityActions";
 import { kyivDayStart } from "@/lib/kyiv";
@@ -195,6 +196,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </section>
 
       <PromoCodeManager />
+      <SpotManager />
       <SeasonManager />
       <ReleaseResetActions />
 

@@ -238,3 +238,12 @@ export const INTEGRITY_MESSAGES_UA: Record<IntegrityVerdict["status"], string> =
   reduced: "Під час тесту були відволікання — XP зменшено вдвічі.",
   voided: "Сесію не зараховано: виявлено ознаки використання ШІ або сторонньої допомоги."
 };
+
+const TOO_FAST_MESSAGE_UA = "Тест пройдено занадто швидко — XP зменшено вдвічі.";
+const DISTRACTIONS = ["long_time_away", "time_away", "many_switches", "paste", "copy"];
+
+/** The text for the pupil: a halved result names speed when nothing else distracted them. */
+export function integrityMessage(status: IntegrityVerdict["status"], reasons: readonly string[] = []): string {
+  if (status === "reduced" && reasons.includes("too_fast") && !reasons.some((r) => DISTRACTIONS.includes(r))) return TOO_FAST_MESSAGE_UA;
+  return INTEGRITY_MESSAGES_UA[status];
+}

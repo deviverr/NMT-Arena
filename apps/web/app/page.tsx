@@ -5,6 +5,7 @@ import { XPBar } from "@/components/shared/XPBar";
 import { Reveal } from "@/components/shared/Reveal";
 import { LiveHeroStats, LivePlatformStats } from "@/components/stats/LiveHomeStats";
 import { createServerSupabase, createServiceSupabase } from "@/lib/supabase/server";
+import { PageSpot } from "@/components/spots/PageSpot";
 import { Dashboard } from "@/components/home/Dashboard";
 
 export const dynamic = "force-dynamic";
@@ -125,6 +126,8 @@ export default async function HomePage() {
           ))}
         </Reveal>
       </section>
+
+      <PageSpot place="home" className="mx-auto max-w-7xl px-4 pb-12 sm:px-6" />
 
       <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
         <Link href="/challenges" className="arena-card flex flex-col gap-6 transition hover:shadow-soft md:flex-row md:items-center md:justify-between">

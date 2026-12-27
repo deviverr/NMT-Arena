@@ -293,6 +293,26 @@ export const adminPromoCodeSchema = z.object({
   is_active: z.boolean().default(true)
 });
 
+/** Pages with a place for a banner. The database checks the same list (site_spots.places). */
+export const SPOT_PLACES = ["home", "resources", "leaderboard", "stats"] as const;
+export type SpotPlace = (typeof SPOT_PLACES)[number];
+
+export const adminSpotSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    title: z.string().trim().min(1, "Додай заголовок").max(80, "Заголовок задовгий"),
+    body: z.string().trim().max(200, "Текст задовгий").default(""),
+    cta: z.string().trim().max(30, "Напис на кнопці задовгий").default(""),
+    // https only, or a page of the site itself; "//host" and "/\\host" would leave the site.
+    url: z.string().trim().max(500).regex(/^(https:\/\/[^\s]+|\/([^/\\\s][^\s]*)?)$/, "Посилання має починатися з https:// або /"),
+    image: z.string().max(400_000, "Зображення завелике").regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, "Некоректне зображення").nullable().optional(),
+    places: z.array(z.enum(SPOT_PLACES)).min(1, "Обери хоча б одне місце"),
+    is_active: z.boolean(),
+    starts_at: z.string().datetime(),
+    ends_at: z.string().datetime().nullable()
+  })
+  .refine((value) => !value.ends_at || Date.parse(value.ends_at) > Date.parse(value.starts_at), "Кінець має бути пізніше за початок");
+
 export const adminSeasonSchema = z.object({
   slug: z.string().trim().min(3).max(64).regex(/^[a-z0-9-]+$/),
   name_ua: z.string().trim().min(2).max(100),
@@ -353,7 +373,7 @@ export type MeResponse = z.infer<typeof meResponseSchema>;
 // ---------------------------------------------------------------------------
 // Additive: account settings / consent
 // ---------------------------------------------------------------------------
-export const TERMS_VERSION = "2026-09-27";
+export const TERMS_VERSION = "2026-12-27";
 /** Users younger than this need parental consent (Ukrainian practice for data processing). */
 export const PARENTAL_CONSENT_AGE = 14;
 
