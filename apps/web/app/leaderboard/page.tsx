@@ -1,4 +1,5 @@
 import { LeaderboardFilters } from "@/components/leaderboard/LeaderboardFilters";
+import { PageSpot } from "@/components/spots/PageSpot";
 import { LeaderboardTable } from "@/components/leaderboard/LeaderboardTable";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { leaderboardColumns, normalizeLeaderboardRow, withNameColors } from "@/lib/leaderboard";
@@ -22,6 +23,7 @@ export default async function LeaderboardPage() {
       </div>
       <LeaderboardFilters />
       <LeaderboardTable initialRows={rows} />
+      <PageSpot place="leaderboard" />
     </div>
   );
 }

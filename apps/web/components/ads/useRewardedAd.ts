@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { loadAdsScript } from "@/components/ads/adsense";
 
 // Google H5 Games Ad Placement API (adsbygoogle.js + adBreak/adConfig).
 // https://developers.google.com/ad-placement/apis
@@ -26,40 +27,20 @@ declare global {
   }
 }
 
-const SCRIPT_ID = "nmt-adsense-h5";
-
 let readyPromise: Promise<void> | null = null;
 
-/**
- * Loads adsbygoogle.js once. Ads are ALWAYS non-personalized and tagged as under the age of
- * consent (most players are minors) — see the privacy policy; the analytics consent banner
- * does not unlock ad personalization.
- */
+/** Loads adsbygoogle.js and sets up its rewarded-ads part once. */
 function loadAdPlacement(client: string, testMode: boolean): Promise<void> {
   if (readyPromise) return readyPromise;
   readyPromise = new Promise<void>((resolve, reject) => {
     const w = window;
-    w.adsbygoogle = w.adsbygoogle || ([] as unknown as NonNullable<Window["adsbygoogle"]>);
-    w.adsbygoogle.requestNonPersonalizedAds = 1;
     w.adBreak = w.adConfig = function (o: unknown) {
-      w.adsbygoogle!.push(o);
+      (w.adsbygoogle = w.adsbygoogle || ([] as unknown as NonNullable<Window["adsbygoogle"]>)).push(o);
     };
-    if (!document.getElementById(SCRIPT_ID)) {
-      const s = document.createElement("script");
-      s.id = SCRIPT_ID;
-      s.async = true;
-      s.crossOrigin = "anonymous";
-      s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
-      s.setAttribute("data-ad-client", client);
-      s.setAttribute("data-ad-frequency-hint", "30s");
-      s.setAttribute("data-tag-for-age-treatment", "1");
-      if (testMode) s.setAttribute("data-adbreak-test", "on");
-      s.onerror = () => {
-        readyPromise = null;
-        reject(new Error("adsbygoogle failed to load"));
-      };
-      document.head.appendChild(s);
-    }
+    loadAdsScript(client, testMode, () => {
+      readyPromise = null;
+      reject(new Error("adsbygoogle failed to load"));
+    });
     let settled = false;
     const timer = window.setTimeout(() => {
       if (!settled) {

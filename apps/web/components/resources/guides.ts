@@ -18,6 +18,9 @@ import {
 export const RESOURCES_UPDATED = "27.09.2026";
 /** Same date in ISO form for JSON-LD dateModified. */
 export const RESOURCES_UPDATED_ISO = "2026-09-27";
+/** Status of the 2027 calendar and rules: checked more often than the rest. */
+export const NMT2027_UPDATED = "27.12.2026";
+export const NMT2027_UPDATED_ISO = "2026-12-27";
 export const SITE = "https://nmt-arena.fun";
 
 export type GuideGroup = "basics" | "prep" | "after";
@@ -33,6 +36,8 @@ export type Guide = {
   icon: LucideIcon;
   group: GuideGroup;
   minutes: number;
+  /** When it was checked, if later than RESOURCES_UPDATED. */
+  updated?: { date: string; iso: string };
 };
 
 export const GROUP_LABELS: Record<GuideGroup, string> = {
@@ -56,7 +61,8 @@ export const GUIDES: Guide[] = [
     slug: "dates-2027",
     title: "НМТ-2027: дати і що вже відомо",
     short: "Дати НМТ-2027",
-    description: "Статус календаря НМТ-2027 станом на вересень 2026 року і дати НМТ-2026 як орієнтир: реєстрація, основні й додаткові сесії, результати, вступ.",
+    updated: { date: NMT2027_UPDATED, iso: NMT2027_UPDATED_ISO },
+    description: "Статус календаря НМТ-2027 станом на грудень 2026 року і дати НМТ-2026 як орієнтир: реєстрація, основні й додаткові сесії, результати, вступ.",
     icon: CalendarDays,
     group: "basics",
     minutes: 4

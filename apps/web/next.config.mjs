@@ -42,7 +42,7 @@ function csp(frameAncestors) {
       .join(" "),
     "font-src 'self' data:",
     ["connect-src 'self'", supabaseOrigin, "https: wss:"].filter(Boolean).join(" "),
-    "frame-src https://challenges.cloudflare.com https://td.doubleclick.net https://www.googletagmanager.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://fundingchoicesmessages.google.com https://*.adtrafficquality.google",
+    "frame-src https://challenges.cloudflare.com https://*.safeframe.googlesyndication.com https://td.doubleclick.net https://www.googletagmanager.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://tpc.googlesyndication.com https://www.google.com https://fundingchoicesmessages.google.com https://*.adtrafficquality.google",
     "base-uri 'self'",
     "object-src 'none'",
     "form-action 'self' https://www.liqpay.ua",

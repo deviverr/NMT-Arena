@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { integritySignalsSchema, matchAiUrl, scoreIntegrity } from "../src/integrity";
+import { INTEGRITY_MESSAGES_UA, integrityMessage, integritySignalsSchema, matchAiUrl, scoreIntegrity } from "../src/integrity";
 import { isDynamicTestKey, parseTestKey, testKeyToUrl, ZNO_SECTION_TO_SUBJECT } from "../src/schemas";
 
 const ctx = { totalQuestions: 30, serverSeconds: 1500, minSeconds: 300, scorePercent: 70 };
@@ -29,6 +29,20 @@ describe("scoreIntegrity", () => {
   it("too fast voids", () => {
     const v = scoreIntegrity(integritySignalsSchema.parse({ answer_events: [] }), { ...ctx, serverSeconds: 60, scorePercent: 100 });
     expect(v.status).toBe("voided");
+  });
+});
+
+describe("integrityMessage", () => {
+  it("names speed when a fast test was the only problem", () => {
+    const v = scoreIntegrity(integritySignalsSchema.parse({ answer_events: answers.slice(0, 14) }), { ...ctx, serverSeconds: 231, minSeconds: 440, scorePercent: 64 });
+    expect(v.status).toBe("reduced");
+    expect(integrityMessage(v.status, v.reasons)).toContain("занадто швидко");
+  });
+  it("keeps the usual text otherwise", () => {
+    expect(integrityMessage("reduced", ["too_fast", "time_away"])).toBe(INTEGRITY_MESSAGES_UA.reduced);
+    expect(integrityMessage("reduced", ["time_away"])).toBe(INTEGRITY_MESSAGES_UA.reduced);
+    expect(integrityMessage("voided", ["too_fast"])).toBe(INTEGRITY_MESSAGES_UA.voided);
+    expect(integrityMessage("clean")).toBe(INTEGRITY_MESSAGES_UA.clean);
   });
 });
 

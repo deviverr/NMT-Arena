@@ -628,6 +628,17 @@ select public.expire_duels();
 select pg_temp.assert('old duels expire, a live one stays',
   (select string_agg(status, ',' order by id) from duels where id::text like '00000000-0000-4000-e000-%') = 'expired,expired,active');
 
+-- Banners: only the server reads and writes them.
+insert into site_spots (title, url, places, is_active) values ('secchk banner', 'https://example.test/', array['home'], true);
+select pg_temp.chk('anon cannot read banners', 'anon', null, $$select title from site_spots$$, 'denied');
+select pg_temp.chk('a pupil cannot read banners', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$select title from site_spots$$, 'denied');
+select pg_temp.chk('a pupil cannot add a banner', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$insert into site_spots (title, url, places) values ('x', '/', array['home'])$$, 'denied');
+select pg_temp.chk('a pupil cannot change a banner', 'authenticated', '00000000-0000-4000-a000-00000000000a', $$update site_spots set url = 'https://other.test/'$$, 'denied');
+select pg_temp.chk('the server reads banners', 'service_role', null, $$select title from site_spots where places @> array['home']$$, 'rows');
+select pg_temp.chk('a banner link cannot run code', 'service_role', null, $$insert into site_spots (title, url, places) values ('x', 'javascript:alert(1)', array['home'])$$, 'denied', array['23514']);
+select pg_temp.chk('a banner link cannot quietly leave the site', 'service_role', null, $$insert into site_spots (title, url, places) values ('x', '//other.test', array['home'])$$, 'denied', array['23514']);
+select pg_temp.chk('a banner needs a known place', 'service_role', null, $$insert into site_spots (title, url, places) values ('x', '/', array['login'])$$, 'denied', array['23514']);
+
 -- ---------------------------------------------------------------------------
 -- Report
 -- ---------------------------------------------------------------------------
