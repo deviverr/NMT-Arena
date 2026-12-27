@@ -21,3 +21,15 @@ export function safeNextPath(next: string | null | undefined, fallback = "/profi
 
 /** Alias used by auth callbacks. */
 export const safeRelativePath = safeNextPath;
+
+/**
+ * Where /login sends a student who is already signed in: through /callback, which also asks for
+ * consent when it is missing. null = show the form, because the page was opened with an error
+ * (sending those back could loop).
+ */
+export function signedInDestination(params: Record<string, string | string[] | undefined>): string | null {
+  if (params.error || params.error_code) return null;
+  const next = typeof params.next === "string" ? params.next : null;
+  const query = new URLSearchParams({ source: params.source === "extension" ? "extension" : "web", next: safeNextPath(next) });
+  return `/callback?${query}`;
+}

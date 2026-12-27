@@ -14,6 +14,7 @@ import { closeSpan, focusChanged, initFairPlay, noteTabUrl } from "../lib/fairpl
 import { normalizeDashboard } from "../lib/dashboard";
 import type { AttemptStartReply, DashboardReply, Message, StatusPayload, SubmitReply } from "../lib/messages";
 import { detectBrowser } from "../lib/runtime";
+import { fetchSiteSession } from "../lib/site-session";
 import { getStore, removeStore, setStore, type AttemptState } from "../lib/storage";
 import { countUnsent, flushUnsent, hasUnsent, saveUnsent, sendUnsent } from "../lib/unsent";
 
@@ -24,6 +25,7 @@ const DASHBOARD_TTL_MS = 20_000;
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener((details) => {
     if (details.reason === "install") {
+      void connectFromSite();
       void browser.tabs.create({ url: browser.runtime.getURL("/onboarding.html") });
     }
   });
@@ -74,18 +76,37 @@ export default defineBackground(() => {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * A student who is already signed in on the site is connected right after installing: content
+ * scripts don't run in tabs that were open before. When the browser withholds the site's cookies
+ * nothing happens, and the next visit to the site connects as usual.
+ */
+async function connectFromSite() {
+  try {
+    const session = await fetchSiteSession(`${API_URL}/api/extension/session`, "include");
+    // A site page may have connected the extension while this request was in flight.
+    if (session && !(await getStore("session"))) await acceptSession(session);
+  } catch {
+    /* offline or an unexpected answer: the next visit to the site connects */
+  }
+}
+
+async function acceptSession(session: unknown) {
+  const previous = await getStore("session");
+  const saved = await saveSession(session);
+  if (!saved) return false;
+  if (previous?.user.id !== saved.user.id) await removeStore("me", "dashboard");
+  void refreshMe(true);
+  void refreshDashboard(true);
+  void resendUnsent(true);
+  return true;
+}
+
 async function handle(message: Message, sender: Browser.runtime.MessageSender): Promise<unknown> {
   switch (message.type) {
     case "auth:session": {
       if (!isFromSite(sender)) return { ok: false, message: "bad_origin" };
-      const previous = await getStore("session");
-      const saved = await saveSession(message.session);
-      if (!saved) return { ok: false, message: "invalid_session" };
-      if (previous?.user.id !== saved.user.id) await removeStore("me", "dashboard");
-      void refreshMe(true);
-      void refreshDashboard(true);
-      void resendUnsent(true);
-      return { ok: true };
+      return (await acceptSession(message.session)) ? { ok: true } : { ok: false, message: "invalid_session" };
     }
     case "auth:logout":
       if (!isFromExtensionPage(sender)) return { ok: false };
