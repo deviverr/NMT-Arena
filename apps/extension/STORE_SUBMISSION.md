@@ -136,6 +136,17 @@ Certify: not sold to third parties; not used for unrelated purposes; not used fo
 
 **Privacy policy URL:** https://nmt-arena.fun/privacy-policy
 
+**Test instructions tab (paste):**
+```
+No account is needed to see the panel: open https://zno.osvita.ua/mathematics/846/ and it appears in the top right corner.
+To see a result being saved:
+1. Create a free account at https://nmt-arena.fun/login (e-mail, Google or Discord) and accept the rules. The extension connects by itself.
+2. Open https://zno.osvita.ua/mathematics/846/, answer any questions and press "Завершити тест" on the last one.
+3. The panel shows the XP received; the same result appears in the extension popup and in the profile on nmt-arena.fun.
+A test finished within a couple of minutes may get less XP or none: this is the fair-play check, not an error.
+The optional "tabs" permission is requested only by the "Режим чесної гри" switch in the popup or on the welcome page.
+```
+
 ## 3. Firefox AMO
 
 - Upload `release/nmt-arena-<v>-firefox.zip`; add-on id `extension@nmt-arena.fun` (fixed in the manifest).
@@ -173,14 +184,21 @@ Signing & App Store:
 Deployment targets from the converter: macOS 10.14 app / Safari 16.4+ recommended for MV3 service worker; iOS 15.0 (raise to 16.4 if MV3 background issues appear on older iOS).
 
 ## 5. Screenshots (1280×800 Chrome/AMO; macOS 1280×800 / 2880×1800; iPhone 6.7" 1290×2796; iPad 13" 2064×2752)
-Take them with DevTools closed on a real profile — reviewers check they match the extension.
-1. zno.osvita.ua test page with the НМТ Арена panel («Бета», timer, XP, гривеньки, «Чесна гра»).
-2. Result page with toast "+42 XP · +4 ₴", badges.
-3. Popup — Profile tab (avatar, level, XP, гривеньки, streak, last session) and Leaderboard / Badges tabs.
-4. Onboarding page: what is collected + fair-play explanation.
-5. nmt-arena.fun leaderboard (site screenshot).
-6. Integrity nudge: "Повернись до тесту — відволікання зменшує XP".
+Ready for the Chrome Web Store and AMO in `store-assets/chrome/` (24-bit PNG, no alpha), upload in this order:
 
-Promo tile for Chrome: 440×280 (small, logo + «Готуйся до НМТ як в грі»), 1400×560 (marquee, optional) — build from `store-assets/icons/icon-1024.png`. Store icon 128×128: `public/icons/icon-128.png`.
+| File | Where | What it shows |
+|---|---|---|
+| `1-test.png` | screenshot, 1280×800 | zno.osvita.ua test page with the panel (timer, streak, XP, гривеньки, «Чесна гра») |
+| `2-result.png` | screenshot, 1280×800 | finished test and the XP received |
+| `3-popup.png` | screenshot, 1280×800 | popup: profile, leaderboard, badges |
+| `4-welcome.png` | screenshot, 1280×800 | welcome page: account, fair-play mode, what is collected |
+| `promo-440x280.png` | small promo tile | logo and slogan |
+| `promo-1400x560.png` | marquee promo tile (optional) | logo, slogan, popup |
+
+They were taken from the packaged 1.2.0 build with a made-up pupil and made-up numbers; the test page is the real one.
+Retake them when the panel or the popup changes noticeably: reviewers check that they match the extension.
+Safari still needs its own sizes (listed in the heading).
+
+Store icon 128×128: `public/icons/icon-128.png`.
 
 Icons: all extension, store and Xcode icons are generated from the beta artwork at the repo root (`icon_nobg.png`, `icon_png.png`) by `pnpm icons` (macOS `sips`, no npm deps).
