@@ -17,7 +17,7 @@ export function guideMetadata(slug: string): Metadata {
     title: guide.title,
     description: guide.description,
     alternates: { canonical: path },
-    openGraph: { type: "article", title: guide.title, description: guide.description, url: `${SITE}${path}`, siteName: "НМТ Арена", locale: "uk_UA" }
+    openGraph: { type: "article", title: guide.title, description: guide.description, url: `${SITE}${path}`, siteName: "НМТ Арена", locale: "uk_UA", images: ["/share.png"] }
   };
 }
 
