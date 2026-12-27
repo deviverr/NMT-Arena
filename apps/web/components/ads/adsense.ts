@@ -1,4 +1,6 @@
 const SCRIPT_ID = "nmt-adsense-h5";
+const onFailure = new Set<() => void>();
+let loaded = false;
 
 /**
  * Adds adsbygoogle.js once; rewarded ads and page units share it. Ads are ALWAYS non-personalized
@@ -8,6 +10,7 @@ export function loadAdsScript(client: string, testMode: boolean, onError?: () =>
   const w = window;
   w.adsbygoogle = w.adsbygoogle || ([] as unknown as NonNullable<Window["adsbygoogle"]>);
   w.adsbygoogle.requestNonPersonalizedAds = 1;
+  if (onError && !loaded) onFailure.add(onError);
   if (document.getElementById(SCRIPT_ID)) return;
   const s = document.createElement("script");
   s.id = SCRIPT_ID;
@@ -21,7 +24,13 @@ export function loadAdsScript(client: string, testMode: boolean, onError?: () =>
   s.onerror = () => {
     // A later call may try again.
     s.remove();
-    onError?.();
+    const listeners = [...onFailure];
+    onFailure.clear();
+    for (const tell of listeners) tell();
+  };
+  s.onload = () => {
+    loaded = true;
+    onFailure.clear();
   };
   document.head.appendChild(s);
 }

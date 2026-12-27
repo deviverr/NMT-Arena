@@ -56,6 +56,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   // Pages only: skip static assets and API routes that authenticate by Bearer token or secret.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|api/(?:og|webhooks|cron|health|me|attempts|sessions|donations|payments/callback|extension/dashboard|extension/summary)(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|webmanifest)$).*)"
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|api/(?:og|spots|webhooks|cron|health|me|attempts|sessions|donations|payments/callback|extension/dashboard|extension/summary)(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|webmanifest)$).*)"
   ]
 };

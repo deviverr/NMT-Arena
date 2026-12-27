@@ -5,6 +5,10 @@ import { usePathname } from "next/navigation";
 import { capture, ANALYTICS_ENABLED } from "@/lib/analytics";
 import { readConsent, saveConsent, type Consent } from "@/lib/consent";
 
+const ASK =
+  ANALYTICS_ENABLED ||
+  Boolean(process.env.NEXT_PUBLIC_GA_ID || process.env.NEXT_PUBLIC_GOOGLE_ADS_ID || process.env.NEXT_PUBLIC_ADSENSE_CLIENT);
+
 // Captures a pageview on every route change, but only once consent is granted.
 function usePageviews(enabled: boolean) {
   const pathname = usePathname();
@@ -37,7 +41,8 @@ export function ConsentBanner() {
         ad_storage: state,
         analytics_storage: state,
         ad_user_data: state,
-        ad_personalization: state,
+        // Most visitors are minors: never personalized, whatever the answer.
+        ad_personalization: "denied",
       });
     }
   }
@@ -48,8 +53,8 @@ export function ConsentBanner() {
     setConsent(value);
   }
 
-  // Nothing to ask if analytics isn't configured, or a choice was already made.
-  if (!mounted || !ANALYTICS_ENABLED || consent !== null) return null;
+  // Nothing to ask if neither analytics nor Google ads are configured, or a choice was already made.
+  if (!mounted || !ASK || consent !== null) return null;
 
   return (
     <div role="region" aria-label="Згода на аналітику й рекламу" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-2xl rounded-3xl border border-line bg-elevated p-4 text-fg shadow-xl authed:bottom-[calc(var(--bottombar-h)+env(safe-area-inset-bottom)+0.75rem)] lg:authed:bottom-3 lg:authed:left-[calc(var(--sidebar-w)+0.75rem)]">

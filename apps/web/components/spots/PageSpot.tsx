@@ -8,11 +8,17 @@ import { onConsent, readConsent } from "@/lib/consent";
 import type { GoogleUnit, SpotAnswer } from "@/lib/spots";
 import { cn } from "@/lib/utils";
 
+/** The mobile app shows these pages too (apps/mobile/src/app/web.tsx); it is listed as having no ads. */
+function inMobileApp() {
+  return navigator.userAgent.includes("NMTArenaApp");
+}
+
 /** Our banner for this page, else a Google unit (only after "Прийняти"), else nothing. */
 export function PageSpot({ place, className }: { place: SpotPlace; className?: string }) {
   const [answer, setAnswer] = useState<SpotAnswer | null>(null);
 
   useEffect(() => {
+    if (inMobileApp()) return;
     const stop = new AbortController();
     fetch(`/api/spots?place=${place}`, { signal: stop.signal })
       .then((res) => (res.ok ? (res.json() as Promise<SpotAnswer>) : null))
@@ -46,9 +52,9 @@ function GoogleSpot({ unit, className }: { unit: GoogleUnit; className?: string 
 
   if (!allowed || failed) return null;
   return (
-    // Google marks a unit it has no ad for; the label goes away with it.
-    <aside aria-label="Реклама" className={cn("text-center has-[[data-ad-status=unfilled]]:hidden", className)}>
-      <p className="mb-1 text-xs text-subtle">Реклама</p>
+    // The label appears only with an ad; Google marks each unit as filled or unfilled.
+    <aside aria-label="Реклама" className={cn("group text-center has-[[data-ad-status=unfilled]]:hidden", className)}>
+      <p className="mb-1 hidden text-xs text-subtle group-has-[[data-ad-status=filled]]:block">Реклама</p>
       <ins
         className="adsbygoogle"
         style={{ display: "block" }}

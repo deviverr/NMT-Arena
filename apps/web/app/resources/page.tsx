@@ -16,7 +16,8 @@ export const metadata: Metadata = {
     description: "Гайди про НМТ: формат, реєстрація, дати, бали, плани підготовки та вступ.",
     url: `${SITE}/resources`,
     siteName: "НМТ Арена",
-    locale: "uk_UA"
+    locale: "uk_UA",
+    images: ["/share.png"]
   }
 };
 
