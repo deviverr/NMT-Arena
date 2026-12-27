@@ -1,7 +1,7 @@
 import { defineContentScript } from "wxt/utils/define-content-script";
-import { extensionSessionSchema } from "@nmt-arena/shared";
 import { browser } from "wxt/browser";
 import { send } from "../lib/runtime";
+import { fetchSiteSession } from "../lib/site-session";
 
 /**
  * Auth bridge on the NMT Arena site. Matches are rewritten at build time to the site origin only
@@ -19,18 +19,13 @@ export default defineContentScript({
       if (inFlight) return;
       inFlight = true;
       try {
-        const response = await fetch("/api/extension/session", { credentials: "same-origin", cache: "no-store" });
-        if (!response.ok || response.status === 204) {
+        const session = await fetchSiteSession("/api/extension/session", "same-origin");
+        if (!session) {
           announce(false, reason);
           return;
         }
-        const parsed = extensionSessionSchema.safeParse(normalizeSession(await response.json()));
-        if (!parsed.success) {
-          announce(false, reason);
-          return;
-        }
-        const reply = await send({ type: "auth:session", session: parsed.data });
-        announce(Boolean(reply?.ok), reason, parsed.data.user.username);
+        const reply = await send({ type: "auth:session", session });
+        announce(Boolean(reply?.ok), reason, session.user.username);
       } catch {
         /* network error — try again on next visit */
       } finally {
@@ -70,35 +65,5 @@ function extVersion() {
     return browser.runtime.getManifest().version;
   } catch {
     return undefined;
-  }
-}
-
-/**
- * Accepts the contract shape `{ access_token, refresh_token, expires_at, user: { id, username } }`
- * and, for compatibility with the beta site, `{ authed: true, token, userId }` (no refresh token:
- * the extension reconnects on the next site visit once the access token expires).
- */
-function normalizeSession(raw: unknown): unknown {
-  if (!raw || typeof raw !== "object") return raw;
-  const contract = raw as { refresh_token?: unknown };
-  if (typeof contract.refresh_token === "string" && contract.refresh_token.length > 0) return raw;
-  const beta = raw as { authed?: unknown; token?: unknown; userId?: unknown; username?: unknown };
-  if (beta.authed === true && typeof beta.token === "string" && typeof beta.userId === "string") {
-    return {
-      access_token: beta.token,
-      refresh_token: "",
-      expires_at: jwtExp(beta.token) ?? Math.floor(Date.now() / 1000) + 3000,
-      user: { id: beta.userId, username: typeof beta.username === "string" ? beta.username : "" }
-    };
-  }
-  return raw;
-}
-
-function jwtExp(token: string): number | null {
-  try {
-    const payload = JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: unknown };
-    return typeof payload.exp === "number" && Number.isInteger(payload.exp) ? payload.exp : null;
-  } catch {
-    return null;
   }
 }
