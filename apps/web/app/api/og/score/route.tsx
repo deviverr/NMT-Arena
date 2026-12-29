@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { getSiteOrigin } from "@/lib/env";
 
 export const runtime = "edge";
 
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const subject = text("subject", "НМТ");
   const username = text("username", "гравець");
   const isStory = url.searchParams.get("format") === "story";
-  const iconUrl = `${url.origin}/favicon-96x96.png`;
+  const iconUrl = `${getSiteOrigin()}/favicon-96x96.png`;
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 70, background: "linear-gradient(160deg,#F6FAF7,#A8D5B5,#F59E0B)", color: "#062E18", fontFamily: "sans-serif", textAlign: "center" }}>
