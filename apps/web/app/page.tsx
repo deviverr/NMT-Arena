@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { badges, ranks, subjects } from "@nmt-arena/shared";
 import { ArrowRight, BadgeCheck, Download, Flame } from "lucide-react";
@@ -9,6 +10,7 @@ import { PageSpot } from "@/components/spots/PageSpot";
 import { Dashboard } from "@/components/home/Dashboard";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 type HomeStats = { players: number; sessions: number; badgesGiven: number };
 

@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { CreateGroupForm, GroupActionButton, JoinGroupForm } from "@/components/groups/GroupForms";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Групи", robots: { index: false, follow: true } };
 
 const groupTypeLabels: Record<string, string> = {
   general: "Команда друзів",

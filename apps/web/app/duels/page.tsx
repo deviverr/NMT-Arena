@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { CreateDuelForm, RespondDuelButtons } from "@/components/duels/DuelActions";
 import { SharePanel } from "@/components/invites/SharePanel";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Дуелі", robots: { index: false, follow: true } };
 
 type ProfileLite = { username: string; display_name: string | null } | null;
 type DuelRow = {

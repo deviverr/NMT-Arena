@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { subjects } from "@nmt-arena/shared";
 import { LeaderboardFilters } from "@/components/leaderboard/LeaderboardFilters";
@@ -6,6 +7,17 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { normalizeLeaderboardRow, withNameColors } from "@/lib/leaderboard";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ subject: string }> }): Promise<Metadata> {
+  const { subject: slug } = await params;
+  const subject = subjects.find((item) => item.slug === slug);
+  if (!subject) return { title: "Лідерборд", robots: { index: false } };
+  return {
+    title: `Лідерборд: ${subject.nameUa}`,
+    description: `Рейтинг підготовки до НМТ, предмет «${subject.nameUa}»: XP за перевірені тести та кількість пройдених тестів.`,
+    alternates: { canonical: `/leaderboard/${subject.slug}` }
+  };
+}
 
 export default async function SubjectLeaderboardPage({ params }: { params: Promise<{ subject: string }> }) {
   const { subject: subjectSlug } = await params;

@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { SeasonTrack } from "@/components/seasons/SeasonTrack";
 import type { Database } from "@nmt-arena/supabase";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Сезони",
+  description: "Сезони НМТ Арени: скільки триває поточний сезон, які є рівні та нагороди за XP, зароблений у тестах.",
+  alternates: { canonical: "/seasons" }
+};
 
 export type Season = Database["public"]["Tables"]["seasons"]["Row"];
 export type SeasonTier = Database["public"]["Tables"]["season_tiers"]["Row"];

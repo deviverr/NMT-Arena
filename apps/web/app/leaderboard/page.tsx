@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { LeaderboardFilters } from "@/components/leaderboard/LeaderboardFilters";
 import { PageSpot } from "@/components/spots/PageSpot";
 import { LeaderboardTable } from "@/components/leaderboard/LeaderboardTable";
@@ -5,6 +6,11 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { leaderboardColumns, normalizeLeaderboardRow, withNameColors } from "@/lib/leaderboard";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Лідерборд України",
+  description: "Загальний рейтинг учнів, які готуються до НМТ: XP за перевірені тести, ранги та стріки. Оновлюється після кожного зарахованого тесту.",
+  alternates: { canonical: "/leaderboard" }
+};
 
 async function getRows() {
   const supabase = createServerSupabase();

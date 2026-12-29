@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { AddFriendForm, RemoveFriendButton, RespondButtons } from "@/components/friends/FriendActions";
@@ -5,6 +6,7 @@ import { groupFriendRows } from "@/lib/friends/relation";
 import { SharePanel } from "@/components/invites/SharePanel";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Друзі", robots: { index: false, follow: true } };
 
 type ProfileLite = { username: string; display_name: string | null; total_xp: number } | null;
 type FriendRow = {
